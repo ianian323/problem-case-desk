@@ -1,3 +1,23 @@
+# v0.1.2 同步修正候選版
+
+2026-11-24（Asia/Taipei）。正式後台修正尚待明確核准發布，未修改正式案件。
+
+- 功能程式版本：`43791c70cf934f39276c14b967e739fe101b1e32`。
+- [Windows Actions #45368076161](https://github.com/ianian323/problem-case-desk/actions/runs/45368076161)：TypeScript/Vite、Vitest **18/18**、Windows Rust **26/26** 通過（另 1 項需顯式選用的暫存後台測試）。
+- 安裝版原生操作 **26/26** 通過，包含複選倒數、取消刪除保留案件、確認刪除後移除本機案件、原有視窗／剪貼簿／背景通知／autostart 回歸。
+- 真正安裝上一版 v0.1.1，寫入虛構案件與處理紀錄／偏好後，在原位置升級 v0.1.2；產品版本與 **3/3 資料保留** 檢查通過。
+- NSIS 安裝、開始功能表捷徑啟動、解除安裝與 autostart 清理通過。Windows Server 2025 runner；原生自動操作使用本機示範資料。
+- 相同 Rust Engine 及 WSS 在 Linux 測試程序連接 Floot schema-only 暫存分支的真正 PostgreSQL API 與 Realtime，**9 項跨端情境通過**：登入、桌面狀態回寫、原生 WSS、網頁狀態推送、過期刪除 409、網頁刪除同步桌面、桌面刪除回寫、401 清除、重新登入。沒有使用正式帳號或修改正式案件。
+- Chromium 既有 **8 項**預覽回歸、新增 **7 項**刪除／團隊介面檢查通過。
+- [實際安裝 Artifact](https://github.com/ianian323/problem-case-desk/actions/runs/45368076161/artifacts/14907229620) 含安裝 EXE、主程式、兩份測試 JSON 與四張原生畫面。
+- 安裝檔 SHA-256：`fa6bfd07d5c65480a5f1b5dca52bb55a68e8ce1473bb2db9c112670026ba23c0`。
+
+範圍、重跑方式、正式後台四個待發布修正與審核阻擋原因見 [SYNC-FIX.md](SYNC-FIX.md)。Windows 10/11 使用者裝置、多螢幕 DPI、通知按鈕及真正重開機仍需現場確認。
+
+下方保留 v0.1.1／v0.1.0 歷史驗證，不能替代本次同步驗證。
+
+---
+
 # v0.1.1 自選倒數更新
 
 - 待辦倒數改為使用者複選，可包含中、低、高緊急案件；可以全部取消。
