@@ -12,7 +12,15 @@
 
 ## Windows 安裝版驗證
 
-最終建置紀錄、原生測試 JSON 與截圖會列在本節。此處不將尚未完成的執行視為通過。
+**最終 Windows 工作流程成功**：[Actions #45328622560](https://github.com/ianian323/problem-case-desk/actions/runs/45328622560)。建置程式版本 `c1586321618503ce70e30359b470286e56d8f372`，Windows Server 2025 x64，Rust stable 1.100.0、Node.js 22、Tauri 2。
+
+- 前端建置、10 項 Vitest、13 項完整 Windows Rust 測試通過。
+- 安裝版 **18/18 原生操作檢查通過**：真實視窗尺寸／可見性、置頂開關、開機啟動登錄開關、收合／展開、X 隱藏、Windows 剪貼簿、貼上預覽建立本機案件、舊模式／帳號通知操作拒絕、延後保留期限、隱藏時背景事件、Windows Toast API 接受通知、不重發、完成停止提醒。
+- 實際執行 NSIS 靜默安裝 → 從開始功能表捷徑啟動安裝版 → 解除安裝，並確認應用程式檔案及開機啟動登錄值被移除。解除安裝前刻意開啟 autostart，確認不是只有預設關閉狀態下通過。
+- [實際 Artifact](https://github.com/ianian323/problem-case-desk/actions/runs/45328622560/artifacts/14891032131) 包含真正安裝 EXE、主程式 EXE、`native-e2e-results.json` 與 `native-panel.png`，保留至 2026-12-24（GitHub 設定 30 天）。
+- 安裝檔 SHA-256：`82f39dc18d2f3b60e50fedccd70e50db5ac7fd7d57cf753fb40abe8a5ae04a5e`。
+
+這是 Windows Server runner 的自動驗證；Windows 10/11 真實裝置、多螢幕混合 DPI、系統匣選單實際點擊、通知按鈕與重開機仍需下方人工驗收。
 
 原生檢查腳本會以安裝版的 WebView2 CDP 連線呼叫實際 Tauri 指令，並讀取真正視窗的尺寸、可見性與置頂旗標。一般啟動不開啟 CDP；只有 CI 測試程序使用 PCD_TEST_WEBVIEW_PORT=9222 開啟。
 

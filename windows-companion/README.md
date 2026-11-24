@@ -4,6 +4,8 @@ Tauri 2 / React / TypeScript / Rust 的 Windows 桌面應用程式。用途是�
 
 ## 下載與安裝
 
+本次完整下載：[Windows 桌面版 v0.1.0 預覽發行](https://github.com/ianian323/problem-case-desk/releases/tag/desktop-v0.1.0-preview.1)（私人專案，需登入有權限的 GitHub 帳號）。包含安裝檔、完整原始碼、測試報告與校驗碼。
+
 在 GitHub 分支 `codex/windows-companion` 的「Windows companion installer」成功執行紀錄，下載 `problem-case-companion-windows-x64` Artifact，解壓後執行 `*-setup.exe`。這是 NSIS 每位使用者安裝，不強制要求系統管理員權限。安裝位置可自行選擇，開始功能表會建立捷徑；可從 Windows「已安裝的應用程式」或安裝目錄的解除安裝程式移除。
 
 需要 Windows x64 與 Microsoft Edge WebView2 Evergreen Runtime。安裝器在缺少 WebView2 時使用 Microsoft 官方 bootstrapper，這一步可能需要網路或依公司裝置政策要求權限。目標為實際仍支援 WebView2 的 Windows 10/11；CI 使用 Windows Server 2025，不代表已完成所有 Windows 10/11 裝置驗收。ARM64、MSI 及程式碼簽章未包含。
@@ -86,7 +88,7 @@ GitHub 的實際 workflow 位於儲存庫根目錄 `.github/workflows/windows-co
 |---|---|---|
 | 第一優先 | 右側原生滑出／收合、系統匣、急件倒數、今日與逾期待辦、WinRT 通知 | 原生測試與安裝結果見 TEST-RESULTS；真實 Windows 10/11、多螢幕與通知按鈕仍需裝置驗收 |
 | 第二優先 | 實際 Floot API 連接器、登入、LINE 貼上辨識／預覽／新增、狀態、提醒、自訂時間 | Mock 可完整操作；正式登入與雙向寫入未驗收，deadlineAt 與跨端通知領取待後端補強 |
-| 第三優先 | 淺／深／系統主題、通知音效與頻率、暫停、選螢幕、置頂、選擇性開機啟動、設定保存 | 偏好持久化有自動測試；多螢幕硬體組合與開機啟動需真人 Windows 確認 |
+| 第三優先 | 淺／深／系統主題、通知音效與頻率、暫停、選螢幕、置頂、選擇性開機啟動、設定保存 | 偏好持久化有自動測試；多螢幕硬體組合與真正重開機啟動需真人 Windows 確認 |
 
 下一版本請同步修改 `package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 與 `src-tauri/tauri.conf.json` 的應用版本，再執行上述測試與建置。安裝新版前先從系統匣「結束程式」；本版沒有自動更新功能。
 
