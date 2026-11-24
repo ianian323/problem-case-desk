@@ -5,6 +5,7 @@
 
 > 全部為虛構示範資料。沒有連接 Ragic、KDocs、千易 ERP、正式 LINE 或任何金流；不會入帳、不會退款、不會寫回任何公司系統。
 
+- 線上版（Floot，需登入，每個帳號只看得到自己的案件）：<https://problem-case-desk.floot.app>
 - GitHub 儲存庫（私人）：<https://github.com/ianian323/problem-case-desk>
 - 取得程式碼：`git clone https://github.com/ianian323/problem-case-desk.git`
 - 桌面 APP 串接規格：[docs/API.md](docs/API.md)
