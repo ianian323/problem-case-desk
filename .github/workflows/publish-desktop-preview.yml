@@ -1,4 +1,4 @@
-name: Publish verified desktop preview
+name: Stage verified desktop preview
 on:
   push:
     branches: ['codex/windows-companion']
@@ -13,8 +13,8 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: desktop-v0.1.1-preview.1
-      SOURCE_SHA: a84835ed43452761dca0969c672161b9ee273f21
+      RELEASE_TAG: desktop-v0.1.2-preview.1
+      SOURCE_SHA: f29fdea1b0703cfeb1cea59a0591d95e832dfe0c
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,46 +22,49 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: problem-case-companion-windows-x64
-          run-id: 45334192767
+          run-id: 45368076161
           github-token: ${{ github.token }}
           path: prebuilt
       - name: Prepare verified release files
         shell: bash
         run: |
           mkdir release-assets
-          cp prebuilt/src-tauri/target/release/bundle/nsis/*-setup.exe release-assets/ProblemCaseDeskCompanion-0.1.1-windows-x64-setup.exe
-          echo 'e65fd538fcd586e5996bee376b53ce3eb37515917fdac25690ada0ca2db2512b  release-assets/ProblemCaseDeskCompanion-0.1.1-windows-x64-setup.exe' | sha256sum -c -
-          git archive --format=zip --prefix=ProblemCaseDeskCompanion-source/ --output=release-assets/ProblemCaseDeskCompanion-0.1.1-source.zip "$SOURCE_SHA" windows-companion .github/workflows/windows-companion.yml
-          cp prebuilt/native-e2e-results.json prebuilt/upgrade-results.json prebuilt/native-panel.png prebuilt/native-countdown-picker.png prebuilt/native-countdown-todos.png release-assets/
+          cp prebuilt/src-tauri/target/release/bundle/nsis/*-setup.exe release-assets/ProblemCaseDeskCompanion-0.1.2-windows-x64-setup.exe
+          echo 'fa6bfd07d5c65480a5f1b5dca52bb55a68e8ce1473bb2db9c112670026ba23c0  release-assets/ProblemCaseDeskCompanion-0.1.2-windows-x64-setup.exe' | sha256sum -c -
+          git archive --format=zip --prefix=ProblemCaseDeskCompanion-source/ --output=release-assets/ProblemCaseDeskCompanion-0.1.2-source.zip "$SOURCE_SHA" windows-companion .github/workflows/windows-companion.yml
+          cp prebuilt/native-e2e-results.json prebuilt/upgrade-results.json prebuilt/native-panel.png prebuilt/native-countdown-picker.png prebuilt/native-countdown-todos.png prebuilt/native-delete-confirm.png release-assets/
           cp windows-companion/README.md release-assets/INSTALL-AND-BUILD.md
           cp windows-companion/docs/TEST-RESULTS.md release-assets/TEST-RESULTS.md
+          cp windows-companion/docs/SYNC-FIX.md release-assets/SYNC-FIX.md
           cd release-assets
-          sha256sum ProblemCaseDeskCompanion-0.1.1-windows-x64-setup.exe ProblemCaseDeskCompanion-0.1.1-source.zip > SHA256SUMS.txt
+          sha256sum ProblemCaseDeskCompanion-0.1.2-windows-x64-setup.exe ProblemCaseDeskCompanion-0.1.2-source.zip > SHA256SUMS.txt
       - name: Create preview release and upload assets
         shell: bash
         run: |
           cat > release-notes.md <<'NOTES'
-          同一套 Windows 桌面助手新增「自選倒數」：可複選任意未完成案件、全選或全部取消，不受緊急程度或剩餘時間門檻限制。選擇按模式／帳號儲存，重開後保留。倒數優先使用案件期限；沒有期限時使用已啟用提醒，沒有時間則顯示待設定提示。勾選不會更動案件時間或通知。
+          同步修正候選版，正式後台的四個檔案修正尚待使用者核准發布。Windows 安裝檔、完整來源、測試結果與校驗碼已備妥；此 release 保持草稿，尚未作為正式更新推出。
 
-          下載 ProblemCaseDeskCompanion-0.1.1-windows-x64-setup.exe。舊版使用者先從系統匣「結束程式」，再安裝至原位置；不需另裝附加程式。實際 v0.1.0 → v0.1.1 覆蓋安裝已確認保留案件、處理紀錄與原設定。
+          v0.1.2 接上案件刪除、團隊負責人、既有 Floot Realtime、衝突刷新與失效後重新登入。資料以後台完整清單取代；後台刪除的案件不再留在桌面。刪除需二次確認，伺服器驗證負責人／管理員權限與版本。WSS 使用系統信任憑證並沿用 HTTP Proxy，Cookie 不會送往即時服務。
 
-          未簽章，可能出現 SmartScreen；請核對 SHA256SUMS.txt 與來源，不需關閉 Windows 安全防護。
+          驗證：18 項 Vitest、26 項 Windows Rust（另 1 項需明確選用的暫存後台測試）、26 項安裝版原生操作、3 項 v0.1.1 → v0.1.2 資料保留、安裝／開始功能表啟動／解除安裝／autostart 清理通過。另有 8 項既有及 7 項新介面預覽檢查。
 
-          前端建置、17 項 Vitest、14 項 Windows Rust 測試、24 項安裝版原生檢查、3 項覆蓋安裝資料保留檢查、NSIS 安裝、開始功能表啟動、解除安裝與 autostart 清理通過；另有 10 項自選倒數瀏覽器操作檢查。Windows runner 為 Server 2025。Windows 10/11 實際裝置、混合 DPI／多螢幕、通知按鈕與真正重開機仍需人工驗收。
+          相同 Rust 引擎與 WSS 程式碼另在 Linux 測試程序連線至空資料庫 Floot 暫存分支，實測 PostgreSQL API 與真正 Realtime：9 項登入、雙向狀態、雙向刪除、即時通知、刪除版本衝突、失效登入與重新登入通過。測試只使用虛構帳號／案件，沒有改動正式案件；Windows 安裝版自動操作使用本機示範資料。使用者實際電腦及正式帳號仍需更新後確認。
 
-          保留原有系統匣、收合面板、背景提醒與 LINE 公版貼上。Floot 正式帳號雙向同步尚未驗收；後台仍缺獨立 deadlineAt 與跨端通知原子領取。沒有修改 Floot 正式後端；示範資料不會寫入正式資料庫。
+          Windows runner 為 Server 2025。Windows 10/11 真實裝置、多螢幕 DPI、通知按鈕及真正重開機仍需人工驗收。安裝檔未簽章；請核對 SHA256SUMS.txt 與來源。
 
-          詳細安裝、使用、重建、API 狀態及未完成事項見 INSTALL-AND-BUILD.md、TEST-RESULTS.md 與原始碼 docs。
+          保留既有複選倒數、系統匣、收合面板、背景提醒與 LINE 公版。獨立案件期限與跨裝置通知原子去重仍待後端補強。
 
-          成功建置：https://github.com/ianian323/problem-case-desk/actions/runs/45334192767
-          原始 Artifact：https://github.com/ianian323/problem-case-desk/actions/runs/45334192767/artifacts/14893661144
-          審核 PR：https://github.com/ianian323/problem-case-desk/pull/1
-          已驗證的功能及 Windows 工作流程版本：343bbe994e80f7229c711754ea9e620eb15edfce；原始碼另含最終文件。
-
-          程式真正結束、電腦關機或睡眠期間不會執行本機提醒；收合／隱藏至系統匣時繼續提醒，恢復執行後重新檢查期限。
+          成功建置：https://github.com/ianian323/problem-case-desk/actions/runs/45368076161
+          原始 Artifact：https://github.com/ianian323/problem-case-desk/actions/runs/45368076161/artifacts/14907229620
+          審查 PR：https://github.com/ianian323/problem-case-desk/pull/1
+          已驗證功能版本：43791c70cf934f39276c14b967e739fe101b1e32；另含最終文件。
           NOTES
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            if [ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != true ]; then
+              echo 'Refusing to overwrite a published release while staging a candidate.'
+              exit 1
+            fi
             gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" release-assets/* --clobber
           else
-            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --prerelease --title '問題件懸浮提醒助手 v0.1.1｜Windows 預覽版' --notes-file release-notes.md release-assets/*
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --prerelease --title '問題件懸浮提醒助手 v0.1.2｜同步修正候選版' --notes-file release-notes.md release-assets/*
           fi
