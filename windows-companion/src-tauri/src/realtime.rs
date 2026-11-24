@@ -5,7 +5,14 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::Mutex;
-use tokio_tungstenite::{connect_async, tungstenite::Message};
+use tokio_tungstenite::{
+    tungstenite::{
+        handshake::{client::generate_key, derive_accept_key},
+        protocol::Role,
+        Message,
+    },
+    WebSocketStream,
+};
 
 pub const CASES_CHANNEL: &str = "q:problem-cases";
 pub fn case_signal(value: &Value) -> bool {
@@ -36,19 +43,42 @@ async fn connected(
     cookie: &Option<String>,
     changed: &impl Fn(&Engine),
 ) -> Result<(), String> {
-    let (mut socket, _) = tokio::time::timeout(Duration::from_secs(20), connect_async(url))
+    // Reuse reqwest's proxy and Windows trust-store support for the WSS upgrade.
+    // Only the scoped realtime token is sent; never forward the session cookie.
+    let http = engine.lock().await.http.clone();
+    let mut http_url = reqwest::Url::parse(url).map_err(|_| "即時同步位址格式錯誤")?;
+    http_url
+        .set_scheme("https")
+        .map_err(|_| "即時同步位址格式錯誤")?;
+    let key = generate_key();
+    let response = http
+        .get(http_url)
+        .version(reqwest::Version::HTTP_11)
+        .header("Connection", "Upgrade")
+        .header("Upgrade", "websocket")
+        .header("Sec-WebSocket-Version", "13")
+        .header("Sec-WebSocket-Key", &key)
+        .send()
         .await
-        .map_err(|_| "即時同步連線逾時")?
-        .map_err(|error| match error {
-            tokio_tungstenite::tungstenite::Error::Io(io) => {
-                format!("即時同步網路連線失敗（{:?}）", io.kind())
-            }
-            tokio_tungstenite::tungstenite::Error::Tls(_) => "即時同步 TLS 憑證驗證失敗".into(),
-            tokio_tungstenite::tungstenite::Error::Http(response) => {
-                format!("即時同步服務回傳 HTTP {}", response.status().as_u16())
-            }
-            _ => "即時同步連線失敗".into(),
-        })?;
+        .map_err(|_| "即時同步連線失敗，請確認網路或系統 Proxy")?;
+    let expected = derive_accept_key(key.as_bytes());
+    if response.status().as_u16() != 101
+        || response
+            .headers()
+            .get("Sec-WebSocket-Accept")
+            .and_then(|v| v.to_str().ok())
+            != Some(expected.as_str())
+    {
+        return Err(format!(
+            "即時同步交握失敗（HTTP {}）",
+            response.status().as_u16()
+        ));
+    }
+    let stream = response
+        .upgrade()
+        .await
+        .map_err(|_| "即時同步升級連線失敗")?;
+    let mut socket = WebSocketStream::from_raw_socket(stream, Role::Client, None).await;
     socket
         .send(Message::text(
             json!({"action":"subscribe","channel":CASES_CHANNEL}).to_string(),
