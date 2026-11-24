@@ -325,6 +325,10 @@ async fn perform(app: &tauri::AppHandle, op: &str, mut p: Value) -> Result<Value
                 || s.urgent_minutes.iter().any(|m| *m < 0 || *m > 1440)
                 || s.min_gap_seconds < 5
                 || s.min_gap_seconds > 3600
+                || s.countdown_cases.len() > 100
+                || s.countdown_cases
+                    .values()
+                    .any(|ids| ids.len() > 10000 || ids.iter().any(|id| *id <= 0))
             {
                 return Err("提醒設定超出範圍".into());
             }

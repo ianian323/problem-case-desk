@@ -40,6 +40,44 @@ jobs:
           if (!$installer) { throw 'NSIS installer missing' }
           Get-FileHash $installer.FullName -Algorithm SHA256 | Format-List
           if (!(Test-Path src-tauri/target/release/problem-case-companion.exe)) { throw 'Application missing' }
+      - name: Upgrade previous installation and preserve user data
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $previousDir = Join-Path $env:RUNNER_TEMP 'previous-desktop'
+          gh release download desktop-v0.1.0-preview.1 --repo $env:GITHUB_REPOSITORY --pattern '*windows-x64-setup.exe' --dir $previousDir
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot download previous release for upgrade check' }
+          $oldInstaller = (Get-ChildItem $previousDir/*-setup.exe | Select-Object -First 1).FullName
+          $newInstaller = (Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName
+          $destination = Join-Path $env:RUNNER_TEMP 'pcd-upgrade'
+          $exe = Join-Path $destination 'problem-case-companion.exe'
+          $process = $null
+          $env:PCD_TEST_WEBVIEW_PORT = '9222'
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          try {
+            $setup = Start-Process $oldInstaller -ArgumentList '/S', "/D=$destination" -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw 'Previous version installation failed' }
+            $process = Start-Process $exe -PassThru
+            Start-Sleep -Seconds 5
+            $env:UPGRADE_PHASE = 'seed'
+            node scripts/windows-upgrade.mjs
+            if ($LASTEXITCODE -ne 0) { throw 'Previous version data preparation failed' }
+            Stop-Process -Id $process.Id
+            $process.WaitForExit()
+            $setup = Start-Process $newInstaller -ArgumentList '/S', "/D=$destination" -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw 'In-place upgrade installer failed' }
+            if ((Get-FileHash $exe).Hash -ne (Get-FileHash src-tauri/target/release/problem-case-companion.exe).Hash) { throw 'Upgrade did not replace the installed binary' }
+            $process = Start-Process $exe -PassThru
+            Start-Sleep -Seconds 5
+            $env:UPGRADE_PHASE = 'verify'
+            node scripts/windows-upgrade.mjs
+            if ($LASTEXITCODE -ne 0) { throw 'Upgrade data preservation failed' }
+          } finally {
+            if ($process -and !$process.HasExited) { Stop-Process -Id $process.Id; $process.WaitForExit() }
+            $uninstaller = Get-ChildItem $destination/*uninstall*.exe | Select-Object -First 1
+            if ($uninstaller) { Start-Process $uninstaller.FullName -ArgumentList '/S' -Wait }
+          }
       - name: Smoke install, launch, uninstall
         shell: pwsh
         run: |
@@ -99,6 +137,9 @@ jobs:
             windows-companion/src-tauri/target/release/bundle/nsis/*-setup.exe
             windows-companion/src-tauri/target/release/problem-case-companion.exe
             windows-companion/native-e2e-results.json
+            windows-companion/upgrade-results.json
             windows-companion/native-panel.png
+            windows-companion/native-countdown-picker.png
+            windows-companion/native-countdown-todos.png
           if-no-files-found: error
           retention-days: 30

@@ -52,6 +52,7 @@ export type Settings = {
   minGapSeconds: number;
   monitor: number;
   expanded: boolean;
+  countdownCases: Record<string, number[]>;
 };
 export type Snapshot = {
   cases: Case[];
@@ -82,13 +83,41 @@ export function fmt(v: string | null) {
       }).format(new Date(v))
     : "未設定";
 }
+/** Local display preference; it never writes a case deadline or reminder. */
+export const scopeKey = (s: Pick<Snapshot, "mode" | "user">) =>
+  `${s.mode}:${s.user ?? "demo"}`;
+export function countdownSelection(s: Snapshot): number[] {
+  return (
+    s.settings.countdownCases?.[scopeKey(s)] ??
+    s.cases
+      .filter((c) => c.priority === "high" && c.status !== "completed")
+      .map((c) => c.id)
+  );
+}
+export function countdownTarget(c: Case): { at: string; label: string } | null {
+  if (c.status === "completed") return null;
+  if (c.deadlineAt && Number.isFinite(Date.parse(c.deadlineAt)))
+    return { at: c.deadlineAt, label: "距案件期限" };
+  if (
+    c.reminderEnabled &&
+    c.reminderAt &&
+    Number.isFinite(Date.parse(c.reminderAt))
+  )
+    return { at: c.reminderAt, label: "距提醒時間" };
+  return null;
+}
 export function countdown(c: Case, now: number) {
-  if (c.status === "completed" || c.priority !== "high") return "";
-  if (!c.deadlineAt) return "待設定期限";
-  const n = Date.parse(c.deadlineAt) - now;
+  if (c.status === "completed") return "";
+  const target = countdownTarget(c);
+  if (!target) return "待設定期限或提醒";
+  const n = Date.parse(target.at) - now;
   if (n <= 0) return `已逾期 ${Math.floor(-n / 60000)} 分鐘`;
-  const s = Math.ceil(n / 1000);
-  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
+  const seconds = Math.ceil(n / 1000);
+  return [
+    Math.floor(seconds / 3600),
+    Math.floor(seconds / 60) % 60,
+    seconds % 60,
+  ]
     .map((x) => String(x).padStart(2, "0"))
     .join(":");
 }

@@ -16,6 +16,7 @@ pub struct Settings {
     pub min_gap_seconds: i64,
     pub monitor: usize,
     pub expanded: bool,
+    pub countdown_cases: HashMap<String, Vec<i64>>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -30,6 +31,7 @@ impl Default for Settings {
             min_gap_seconds: 10,
             monitor: 0,
             expanded: true,
+            countdown_cases: HashMap::new(),
         }
     }
 }
@@ -614,5 +616,28 @@ mod tests {
         e.user = Some("b@example.invalid".into());
         assert!(e.ensure_scope(Some(&a)).is_err());
         assert!(e.ensure_scope(Some(&e.scope())).is_ok());
+    }
+
+    #[test]
+    fn countdown_preferences_migrate_and_persist() {
+        let legacy: Settings = serde_json::from_value(json!({"topmost":false})).unwrap();
+        assert!(!legacy.topmost);
+        assert!(legacy.countdown_cases.is_empty());
+        let mut e = e();
+        e.cases = vec![c()];
+        let profile = e.scope();
+        e.disk
+            .settings
+            .countdown_cases
+            .insert(profile.clone(), vec![1, 2]);
+        e.disk
+            .settings
+            .countdown_cases
+            .insert("live:other@example.invalid".into(), vec![3]);
+        e.save().unwrap();
+        let restored = Engine::load(e.path.clone());
+        assert_eq!(restored.disk.settings.countdown_cases[&profile], vec![1, 2]);
+        assert_eq!(restored.cases.len(), 1);
+        let _ = std::fs::remove_file(e.path);
     }
 }

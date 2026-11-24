@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   parseLine,
   countdown,
+  countdownTarget,
+  countdownSelection,
+  type Snapshot,
   fromInput,
   localInput,
   day,
@@ -67,7 +70,7 @@ describe("LINE 公版解析", () => {
 });
 describe("期限與台灣時間", () => {
   const n = Date.parse("2026-11-24T08:00:00Z");
-  it("只有高緊急顯示倒數", () => {
+  it("指定案件可依實際期限倒數", () => {
     expect(
       countdown(c({ priority: "high", deadlineAt: "2026-11-24T08:24:18Z" }), n),
     ).toBe("00:24:18");
@@ -76,10 +79,10 @@ describe("期限與台灣時間", () => {
         c({ priority: "medium", deadlineAt: "2026-11-24T08:24:18Z" }),
         n,
       ),
-    ).toBe("");
+    ).toBe("00:24:18");
   });
   it("沒有期限不可假造", () =>
-    expect(countdown(c({ priority: "high" }), n)).toBe("待設定期限"));
+    expect(countdown(c({ priority: "high" }), n)).toBe("待設定期限或提醒"));
   it("完成停止倒數", () =>
     expect(
       countdown(
@@ -108,5 +111,80 @@ describe("期限與台灣時間", () => {
     });
     expect(today(x, n)).toBe(true);
     expect(overdue(x, n)).toBe(true);
+  });
+});
+
+describe("自選倒數", () => {
+  const now = Date.parse("2026-11-24T08:00:00Z");
+  const items = [
+    c({ id: 1, priority: "high" }),
+    c({
+      id: 2,
+      priority: "medium",
+      reminderAt: "2026-11-24T09:00:00Z",
+      reminderEnabled: true,
+    }),
+    c({ id: 3, priority: "low" }),
+  ];
+  const snapshot = (
+    countdownCases: Record<string, number[]> = {},
+    mode = "mock",
+    user: string | null = null,
+  ) => ({ mode, user, cases: items, settings: { countdownCases } }) as Snapshot;
+  it("舊設定保留急件預設，普通待辦須自行選取", () =>
+    expect(countdownSelection(snapshot())).toEqual([1]));
+  it("可複選中低緊急案件，也可取消所有急件倒數", () => {
+    expect(countdownSelection(snapshot({ "mock:demo": [2, 3] }))).toEqual([
+      2, 3,
+    ]);
+    expect(countdownSelection(snapshot({ "mock:demo": [] }))).toEqual([]);
+  });
+  it("選擇依模式與帳號分開，不會混用相同 ID", () => {
+    const preferences = {
+      "mock:demo": [2, 3],
+      "live:user@example.invalid": [1, 2],
+    };
+    expect(
+      countdownSelection(snapshot(preferences, "live", "user@example.invalid")),
+    ).toEqual([1, 2]);
+    expect(
+      countdownSelection(
+        snapshot(preferences, "live", "other@example.invalid"),
+      ),
+    ).toEqual([1]);
+  });
+  it("無案件期限時明確倒數至啟用的提醒，沒有 30 分鐘門檻", () => {
+    expect(countdownTarget(items[1])).toEqual({
+      at: "2026-11-24T09:00:00Z",
+      label: "距提醒時間",
+    });
+    expect(countdown(items[1], now)).toBe("01:00:00");
+  });
+  it("期限與提醒同時存在時優先期限；延後提醒不移動期限倒數", () => {
+    const x = c({
+      priority: "low",
+      deadlineAt: "2026-11-24T08:25:00Z",
+      reminderAt: "2026-11-24T08:10:00Z",
+      reminderEnabled: true,
+    });
+    expect(countdownTarget(x)?.label).toBe("距案件期限");
+    expect(countdown(x, now)).toBe("00:25:00");
+    expect(countdown({ ...x, reminderAt: "2026-11-24T09:00:00Z" }, now)).toBe(
+      "00:25:00",
+    );
+  });
+  it("未啟用的舊提醒或不合法日期不產生假的倒數", () => {
+    expect(countdown({ ...items[1], reminderEnabled: false }, now)).toBe(
+      "待設定期限或提醒",
+    );
+    expect(countdown({ ...items[1], reminderAt: "not-a-date" }, now)).toBe(
+      "待設定期限或提醒",
+    );
+  });
+  it("已完成項目不再倒數，提醒到期以正確分鐘顯示", () => {
+    expect(countdown({ ...items[1], status: "completed" }, now)).toBe("");
+    expect(
+      countdown({ ...items[1], reminderAt: "2026-11-24T07:49:05Z" }, now),
+    ).toBe("已逾期 10 分鐘");
   });
 });

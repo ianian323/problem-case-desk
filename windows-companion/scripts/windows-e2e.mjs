@@ -103,7 +103,82 @@ try {
   await call("sample");
   state = await call("snapshot");
   let c = state.cases.at(-1);
+  // Keep the sample reminder away while testing the selection UI, then exercise delivery below.
+  await call("change", {
+    id: c.id,
+    version: c.version,
+    changes: {
+      reminderAt: new Date(Date.now() + 3600000).toISOString(),
+      reminderEnabled: true,
+    },
+  });
+  state = await call("snapshot");
+  c = state.cases.find((item) => item.id === c.id);
   const deadline = c.deadlineAt;
+  const normal = state.cases.find(
+    (item) => item.ticketNumber === "NATIVE-LINE-TEST",
+  );
+  const beforeChoice = state.cases.map((item) => ({
+    id: item.id,
+    version: item.version,
+    deadlineAt: item.deadlineAt,
+    reminderAt: item.reminderAt,
+  }));
+  await page.getByText(c.paymentNumber, { exact: true }).waitFor();
+  await page.getByRole("button", { name: "選擇倒數", exact: true }).click();
+  let picker = page.getByRole("dialog");
+  assert(
+    await picker.getByLabel(`倒數：${c.paymentNumber}`).isChecked(),
+    "legacy urgent countdown is selected by default",
+  );
+  await picker.getByRole("button", { name: "全部取消", exact: true }).click();
+  await picker.getByRole("button", { name: "儲存倒數選擇" }).click();
+  await picker.waitFor({ state: "hidden" });
+  assert(
+    (await page.locator('[data-testid^="case-countdown-"]').count()) === 0,
+    "user can unselect all countdowns including urgent cases",
+  );
+  await page.getByRole("button", { name: "選擇倒數", exact: true }).click();
+  picker = page.getByRole("dialog");
+  await picker.getByLabel(`倒數：${c.paymentNumber}`).check();
+  await picker.getByLabel(`倒數：${normal.ticketNumber}`).check();
+  await page.screenshot({ path: "native-countdown-picker.png" });
+  await picker.getByRole("button", { name: "儲存倒數選擇" }).click();
+  await picker.waitFor({ state: "hidden" });
+  state = await call("snapshot");
+  const chosen =
+    state.settings.countdownCases[`${state.mode}:${state.user ?? "demo"}`];
+  assert(
+    chosen.includes(c.id) && chosen.includes(normal.id) && chosen.length === 2,
+    "multiple countdown choices saved to native settings",
+  );
+  assert(
+    JSON.stringify(beforeChoice) ===
+      JSON.stringify(
+        state.cases.map((item) => ({
+          id: item.id,
+          version: item.version,
+          deadlineAt: item.deadlineAt,
+          reminderAt: item.reminderAt,
+        })),
+      ),
+    "countdown choices do not change case times or versions",
+  );
+  const normalClock = page.getByTestId(`case-countdown-${normal.id}`);
+  await normalClock.getByText("距提醒時間", { exact: true }).waitFor();
+  assert(
+    /\d{2}:\d{2}:\d{2}/.test(await normalClock.textContent()),
+    "selected medium-priority task displays a real reminder countdown",
+  );
+  await normalClock.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "native-countdown-todos.png" });
+  await page.reload();
+  await page.getByTestId(`case-countdown-${normal.id}`).waitFor();
+  assert(
+    (await page.locator('[data-testid^="case-countdown-"]').count()) === 2,
+    "countdown choices survive frontend reload",
+  );
+
   let wrongScopeRejected = false;
   const previousReminder = c.reminderAt;
   try {

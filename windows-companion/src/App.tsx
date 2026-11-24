@@ -30,6 +30,9 @@ import {
   today,
   overdue,
   countdown,
+  countdownTarget,
+  countdownSelection,
+  scopeKey,
   blank,
   parseLine,
   fromInput,
@@ -69,6 +72,10 @@ export default function App() {
     [page, setPage] = useState("home"),
     [selected, setSelected] = useState<number | null>(null),
     [selectedScope, setSelectedScope] = useState<string | null>(null),
+    [countdownPicker, setCountdownPicker] = useState<{
+      scope: string;
+      ids: number[];
+    } | null>(null),
     [draft, setDraft] = useState<Partial<Case> | null>(null),
     [raw, setRaw] = useState(""),
     [step, setStep] = useState(false),
@@ -156,6 +163,7 @@ export default function App() {
       const el = e.target as HTMLElement;
       if (
         draft ||
+        countdownPicker ||
         selected !== null ||
         ["INPUT", "TEXTAREA"].includes(el.tagName) ||
         el.isContentEditable
@@ -171,10 +179,11 @@ export default function App() {
     };
     window.addEventListener("paste", handler);
     return () => window.removeEventListener("paste", handler);
-  }, [draft, selected]);
+  }, [draft, selected, countdownPicker]);
   useEffect(() => {
     setSelected(null);
     setSelectedScope(null);
+    setCountdownPicker(null);
   }, [s?.mode, s?.user]);
   const paste = async () => {
     setError("");
@@ -202,6 +211,11 @@ export default function App() {
         {error && <p role="alert">{error}</p>}
       </main>
     );
+  const chosenCountdowns = new Set(countdownSelection(s));
+  const chooseCountdowns = () => {
+    setError("");
+    setCountdownPicker({ scope: scopeKey(s), ids: [...chosenCountdowns] });
+  };
   const open = s.cases.filter((c) => c.status !== "completed"),
     urgent = open
       .filter((c) => c.priority === "high")
@@ -211,7 +225,11 @@ export default function App() {
           (b.deadlineAt ? Date.parse(b.deadlineAt) : Infinity),
       ),
     todos = open
-      .filter((c) => c.priority !== "high" && today(c, now))
+      .filter(
+        (c) =>
+          c.priority !== "high" &&
+          (today(c, now) || chosenCountdowns.has(c.id)),
+      )
       .sort(
         (a, b) =>
           Date.parse(a.reminderAt || a.deadlineAt || "") -
@@ -221,6 +239,30 @@ export default function App() {
       selectedScope === `${s.mode}:${s.user ?? "demo"}`
         ? s.cases.find((c) => c.id === selected)
         : undefined;
+  const caseClock = (item: Case) => {
+    if (item.status === "completed" || !chosenCountdowns.has(item.id))
+      return null;
+    const target = countdownTarget(item),
+      expired = !!target && Date.parse(target.at) <= now;
+    return (
+      <div
+        className={
+          "countdown-block " +
+          (item.priority === "high" ? "urgent-clock" : "todo-clock")
+        }
+        data-testid={`case-countdown-${item.id}`}
+      >
+        <p className="muted">{target?.label ?? "未設定時間"}</p>
+        <div
+          className={
+            "countdown " + (expired ? "late " : "") + (!target ? "pending" : "")
+          }
+        >
+          {countdown(item, now)}
+        </div>
+      </div>
+    );
+  };
   const card = (c: Case, high = false) => (
     <article
       className={
@@ -249,14 +291,9 @@ export default function App() {
       <p className="identifier">
         {c.ticketNumber || c.paymentNumber || c.caseCode}
       </p>
-      {high ? (
-        <>
-          <div className={"countdown " + (overdue(c, now) ? "late" : "")}>
-            {countdown(c, now)}
-          </div>
-          <p className="muted">截止時間 {fmt(c.deadlineAt)}</p>
-        </>
-      ) : (
+      {caseClock(c)}
+      {high && <p className="muted">截止時間 {fmt(c.deadlineAt)}</p>}
+      {(!high || !c.deadlineAt) && (
         <p className="reminder">
           <Clock size={13} />
           提醒時間 {fmt(c.reminderAt)}
@@ -429,6 +466,14 @@ export default function App() {
                   </select>
                 </label>
                 <h3>提醒通知</h3>
+                <button
+                  className="outline full"
+                  onClick={chooseCountdowns}
+                  disabled={busy || !open.length}
+                >
+                  <Clock size={14} />
+                  選擇倒數項目（可複選）
+                </button>
                 <label className="toggle">
                   Windows 桌面通知
                   <input
@@ -501,7 +546,7 @@ export default function App() {
                 <h3>Floot 連線</h3>
                 <p className="hint">
                   已依實際後台 API
-                  建立連接器。網站目前缺少獨立案件期限欄位，正式案件將顯示「待設定期限」。跨裝置通知去重仍待後台補強。
+                  建立連接器。網站目前缺少獨立案件期限欄位，可勾選正式案件依既有提醒時間倒數；未設定時間的項目會提示補上時間。跨裝置通知去重仍待後台補強。
                 </p>
                 {s.mode === "mock" ? (
                   <form
@@ -570,7 +615,7 @@ export default function App() {
                   <ExternalLink size={14} />
                   開啟完整後台
                 </button>
-                <p className="version">Problem Case Desk Companion · v0.1.0</p>
+                <p className="version">Problem Case Desk Companion · v0.1.1</p>
               </section>
             ) : (
               <>
@@ -620,7 +665,7 @@ export default function App() {
                       <span className="dot red-dot" />
                       高緊急案件 <span className="number">{urgent.length}</span>
                     </h2>
-                    <span className="muted">期限即時倒數</span>
+                    <span className="muted">依勾選顯示倒數</span>
                   </div>
                   {urgent.length ? (
                     urgent.map((c) => card(c, true))
@@ -635,16 +680,24 @@ export default function App() {
                   <div className="section-heading">
                     <h2>
                       <Clock size={16} />
-                      今日待辦 <span className="number">{todos.length}</span>
+                      待辦與自選倒數{" "}
+                      <span className="number">{todos.length}</span>
                     </h2>
-                    <span className="muted">含逾期待辦</span>
+                    <button
+                      className="choose-countdowns"
+                      onClick={chooseCountdowns}
+                      disabled={busy || !open.length}
+                    >
+                      <Clock size={12} />
+                      選擇倒數
+                    </button>
                   </div>
                   {todos.length ? (
                     todos.map((c) => card(c))
                   ) : (
                     <div className="empty">
                       <Inbox size={28} />
-                      <strong>今天沒有其他待辦</strong>
+                      <strong>今天沒有其他待辦或自選倒數</strong>
                       <p>新增提醒，下一件事就不會漏掉。</p>
                     </div>
                   )}
@@ -711,6 +764,106 @@ export default function App() {
             </button>
           </div>
         </>
+      )}
+      {countdownPicker && countdownPicker.scope === scopeKey(s) && (
+        <Modal title="選擇倒數項目" onClose={() => setCountdownPicker(null)}>
+          <p className="hint">
+            可複選。優先依案件期限倒數；沒有期限時，依已啟用的提醒時間倒數。這只調整畫面，不會變更案件時間、緊急程度或通知。
+          </p>
+          <div className="countdown-picker-actions">
+            <span>
+              已選{" "}
+              {
+                open.filter((item) => countdownPicker.ids.includes(item.id))
+                  .length
+              }{" "}
+              項
+            </span>
+            <button
+              onClick={() =>
+                setCountdownPicker({
+                  ...countdownPicker,
+                  ids: open.map((item) => item.id),
+                })
+              }
+            >
+              全選
+            </button>
+            <button
+              onClick={() =>
+                setCountdownPicker({ ...countdownPicker, ids: [] })
+              }
+            >
+              全部取消
+            </button>
+          </div>
+          <div className="countdown-picker-list">
+            {open.map((item) => {
+              const target = countdownTarget(item);
+              return (
+                <label className="countdown-choice" key={item.id}>
+                  <input
+                    type="checkbox"
+                    aria-label={`倒數：${item.ticketNumber || item.paymentNumber || item.caseCode}`}
+                    checked={countdownPicker.ids.includes(item.id)}
+                    onChange={(event) =>
+                      setCountdownPicker({
+                        ...countdownPicker,
+                        ids: event.target.checked
+                          ? [...new Set([...countdownPicker.ids, item.id])]
+                          : countdownPicker.ids.filter((id) => id !== item.id),
+                      })
+                    }
+                  />
+                  <span>
+                    <strong>
+                      {types[item.caseType || "other"]}
+                      {item.fb ? " · " + item.fb : ""}
+                    </strong>
+                    <span className="identifier">
+                      {item.ticketNumber || item.paymentNumber || item.caseCode}
+                    </span>
+                    <small>
+                      {target
+                        ? `${target.label}：${fmt(target.at)}`
+                        : "待設定期限或啟用提醒"}
+                    </small>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          {!open.length && <p className="hint">目前沒有未完成項目。</p>}
+          {error && (
+            <p className="late" role="alert">
+              {error}
+            </p>
+          )}
+          <button
+            className="primary full"
+            disabled={busy}
+            onClick={async () => {
+              const ids = countdownPicker.ids.filter((id) =>
+                open.some((item) => item.id === id),
+              );
+              if (
+                await run("settings", {
+                  ...s.settings,
+                  countdownCases: {
+                    ...(s.settings.countdownCases ?? {}),
+                    [countdownPicker.scope]: ids,
+                  },
+                  _scope: countdownPicker.scope,
+                })
+              ) {
+                setCountdownPicker(null);
+                setMessage(`已更新 ${ids.length} 項倒數`);
+              }
+            }}
+          >
+            儲存倒數選擇
+          </button>
+        </Modal>
       )}
       {draft && (
         <Modal
@@ -926,9 +1079,7 @@ export default function App() {
           </h2>
           <p className="identifier">{c.ticketNumber || c.paymentNumber}</p>
           <p className="situation">{c.situation}</p>
-          {c.priority === "high" && (
-            <div className="countdown">{countdown(c, now)}</div>
-          )}
+          {caseClock(c)}
           <p className="muted">案件截止時間：{fmt(c.deadlineAt)}</p>
           {s.mode === "mock" && (
             <label>

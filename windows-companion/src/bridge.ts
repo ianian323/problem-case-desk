@@ -20,6 +20,7 @@ const initial: Snapshot = {
     minGapSeconds: 10,
     monitor: 0,
     expanded: true,
+    countdownCases: {},
   },
 };
 let mock: Snapshot = initial;
