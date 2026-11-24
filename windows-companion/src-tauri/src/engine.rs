@@ -110,6 +110,16 @@ impl Engine {
     pub fn snapshot(&self) -> Value {
         json!({"cases":self.cases,"mode":self.mode,"user":self.user,"settings":self.disk.settings,"syncError":self.sync_error,"notificationError":self.notification_error,"lastSync":self.last_sync,"expanded":self.disk.settings.expanded})
     }
+    pub fn scope(&self) -> String {
+        format!("{}:{}", self.mode, self.user.as_deref().unwrap_or("demo"))
+    }
+    pub fn ensure_scope(&self, expected: Option<&str>) -> Result<(), String> {
+        if expected.is_some_and(|scope| scope != self.scope()) {
+            Err("這則操作屬於其他模式或帳號，已取消；請重新開啟案件。".into())
+        } else {
+            Ok(())
+        }
+    }
     pub async fn request(&mut self, route: &str, body: Option<Value>) -> Result<Value, String> {
         let url = format!("{ORIGIN}/_api/{route}");
         let mut r = if let Some(b) = body {
@@ -592,5 +602,17 @@ mod tests {
             .await;
         assert!(result.is_err());
         assert!(e.cases.is_empty());
+    }
+    #[test]
+    fn stale_demo_and_account_actions_are_rejected() {
+        let mut e = e();
+        let demo = e.scope();
+        e.mode = "live".into();
+        e.user = Some("a@example.invalid".into());
+        assert!(e.ensure_scope(Some(&demo)).is_err());
+        let a = e.scope();
+        e.user = Some("b@example.invalid".into());
+        assert!(e.ensure_scope(Some(&a)).is_err());
+        assert!(e.ensure_scope(Some(&e.scope())).is_ok());
     }
 }

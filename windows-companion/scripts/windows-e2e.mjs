@@ -104,6 +104,24 @@ try {
   state = await call("snapshot");
   let c = state.cases.at(-1);
   const deadline = c.deadlineAt;
+  let wrongScopeRejected = false;
+  const previousReminder = c.reminderAt;
+  try {
+    await call("snooze", {
+      id: c.id,
+      minutes: 10,
+      _scope: "live:other@example.invalid",
+    });
+  } catch {
+    wrongScopeRejected = true;
+  }
+  assert(
+    wrongScopeRejected &&
+      (await call("snapshot")).cases.find((x) => x.id === c.id).reminderAt ===
+        previousReminder,
+    "stale notification cannot mutate another mode or account",
+  );
+
   await call("snooze", { id: c.id, minutes: 30 });
   state = await call("snapshot");
   c = state.cases.find((x) => x.id === c.id);

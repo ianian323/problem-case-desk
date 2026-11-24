@@ -122,6 +122,7 @@ fn notify(
     title: &str,
     body: &str,
     sound: bool,
+    scope: String,
 ) -> Result<(), String> {
     use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
     use windows::{
@@ -164,6 +165,7 @@ fn notify(
                             let parts: Vec<String> =
                                 arg.to_string().split(':').map(str::to_string).collect();
                             let app = handle.clone();
+                            let scope=scope.clone();
                             tauri::async_runtime::spawn(async move {
                                 let id = parts
                                     .get(1)
@@ -176,17 +178,16 @@ fn notify(
                                         .and_then(|x| x.parse::<i64>().ok())
                                         .unwrap_or(30);
                                     if let Err(error) =
-                                        perform(&app, "snooze", json!({"id":id,"minutes":n})).await
+                                        perform(&app, "snooze", json!({"id":id,"minutes":n,"_scope":scope})).await
                                     {
                                         let _ = app.emit("action-error", error);
                                         let _ = perform(&app, "expand", Value::Null).await;
                                     }
                                 } else {
-                                    let _ = perform(&app, "expand", json!(null)).await;
-                                    let _ = app.emit(
-                                        "select-case",
-                                        json!({"id":id,"custom":op=="custom"}),
-                                    );
+                                    match perform(&app,"expand",json!({"_scope":scope})).await {
+                                        Ok(_)=>{let _=app.emit("select-case",json!({"id":id,"custom":op=="custom","scope":scope}));},
+                                        Err(error)=>{let _=app.emit("action-error",error);let _=perform(&app,"expand",Value::Null).await;}
+                                    }
                                 }
                             });
                         }
@@ -216,12 +217,23 @@ fn notify(
     Ok(())
 }
 #[cfg(not(windows))]
-fn notify(_: &tauri::AppHandle, _: i64, _: &str, _: &str, _: bool) -> Result<(), String> {
+fn notify(
+    _: &tauri::AppHandle,
+    _: i64,
+    _: &str,
+    _: &str,
+    _: bool,
+    _: String,
+) -> Result<(), String> {
     Err("Windows 原生通知僅在 Windows 安裝版可用".into())
 }
-async fn perform(app: &tauri::AppHandle, op: &str, p: Value) -> Result<Value, String> {
+async fn perform(app: &tauri::AppHandle, op: &str, mut p: Value) -> Result<Value, String> {
     let state = app.state::<Shared>();
     let mut e = state.0.lock().await;
+    e.ensure_scope(p["_scope"].as_str())?;
+    if let Some(object) = p.as_object_mut() {
+        object.remove("_scope");
+    }
     match op {
         "snapshot" => {}
         "expand" | "collapse" => {
@@ -342,6 +354,7 @@ async fn perform(app: &tauri::AppHandle, op: &str, p: Value) -> Result<Value, St
                 "問題件工作助手",
                 "桌面通知測試。收合或隱藏至系統匣後仍會提醒。",
                 e.disk.settings.sound,
+                e.scope(),
             )?;
         }
         "sample" => {
@@ -529,8 +542,14 @@ pub fn run() {
                             publish(&a, &e);
                             continue;
                         }
-                        match notify(&a, id, "問題件工作助手", &body, e.disk.settings.sound)
-                        {
+                        match notify(
+                            &a,
+                            id,
+                            "問題件工作助手",
+                            &body,
+                            e.disk.settings.sound,
+                            e.scope(),
+                        ) {
                             Ok(()) => {
                                 e.last_notice = now();
                                 e.notification_error = None

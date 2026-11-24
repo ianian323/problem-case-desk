@@ -68,6 +68,7 @@ export default function App() {
     [now, setNow] = useState(Date.now()),
     [page, setPage] = useState("home"),
     [selected, setSelected] = useState<number | null>(null),
+    [selectedScope, setSelectedScope] = useState<string | null>(null),
     [draft, setDraft] = useState<Partial<Case> | null>(null),
     [raw, setRaw] = useState(""),
     [step, setStep] = useState(false),
@@ -84,7 +85,14 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      const v = await act(op, payload);
+      const scopedPayload =
+        native && ["create", "change", "snooze"].includes(op)
+          ? {
+              ...(payload as object),
+              _scope: `${s?.mode}:${s?.user ?? "demo"}`,
+            }
+          : payload;
+      const v = await act(op, scopedPayload);
       setS(v);
       return true;
     } catch (e) {
@@ -107,11 +115,15 @@ export default function App() {
         listen<Snapshot>("snapshot", (e) => setS(e.payload)),
         listen("show-settings", () => setPage("settings")),
         listen<string>("action-error", (e) => setError(e.payload)),
-        listen<{ id: number; custom: boolean }>("select-case", (e) => {
-          setPage("home");
-          setSelected(e.payload.id);
-          setCustom("");
-        }),
+        listen<{ id: number; custom: boolean; scope: string }>(
+          "select-case",
+          (e) => {
+            setPage("home");
+            setSelected(e.payload.id);
+            setSelectedScope(e.payload.scope);
+            setCustom("");
+          },
+        ),
       ]).then((f) => {
         if (disposed) f.forEach((x) => x());
         else unsubs.push(...f);
@@ -160,6 +172,10 @@ export default function App() {
     window.addEventListener("paste", handler);
     return () => window.removeEventListener("paste", handler);
   }, [draft, selected]);
+  useEffect(() => {
+    setSelected(null);
+    setSelectedScope(null);
+  }, [s?.mode, s?.user]);
   const paste = async () => {
     setError("");
     try {
@@ -201,7 +217,10 @@ export default function App() {
           Date.parse(a.reminderAt || a.deadlineAt || "") -
           Date.parse(b.reminderAt || b.deadlineAt || ""),
       ),
-    c = s.cases.find((c) => c.id === selected);
+    c =
+      selectedScope === `${s.mode}:${s.user ?? "demo"}`
+        ? s.cases.find((c) => c.id === selected)
+        : undefined;
   const card = (c: Case, high = false) => (
     <article
       className={
@@ -220,6 +239,7 @@ export default function App() {
         className="case-title"
         onClick={() => {
           setSelected(c.id);
+          setSelectedScope(`${s.mode}:${s.user ?? "demo"}`);
           setCustom(localInput(c.reminderAt));
         }}
       >
@@ -248,6 +268,7 @@ export default function App() {
           disabled={busy}
           onClick={() => {
             setSelected(c.id);
+            setSelectedScope(`${s.mode}:${s.user ?? "demo"}`);
             setCustom(localInput(c.reminderAt));
           }}
         >
