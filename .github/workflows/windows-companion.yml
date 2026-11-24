@@ -28,7 +28,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri -- build --bundles nsis
       - name: Verify installer and portable executable exist
         shell: pwsh
@@ -46,17 +46,30 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "Install failed: $($setup.ExitCode)" }
           $exe = Join-Path $destination 'problem-case-companion.exe'
           if (!(Test-Path $exe)) { throw 'Installed executable missing' }
+          $env:PCD_TEST_WEBVIEW_PORT = '9222'
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
-          $process = Start-Process $exe -PassThru
-          Start-Sleep -Seconds 10
-          if ($process.HasExited) { throw "Application exited: $($process.ExitCode)" }
-          node scripts/windows-e2e.mjs
-          if ($LASTEXITCODE -ne 0) { throw 'Native E2E checks failed' }
-          if (!$process.HasExited) { Stop-Process -Id $process.Id }
-          $uninstaller = Get-ChildItem $destination/*uninstall*.exe | Select-Object -First 1
-          if (!$uninstaller) { throw 'Uninstaller missing' }
-          Start-Process $uninstaller.FullName -ArgumentList '/S' -Wait
-          if (Test-Path $exe) { throw 'Uninstall left application behind' }
+          $process = $null
+          $nativeExit = 1
+          try {
+            $process = Start-Process $exe -PassThru
+            Start-Sleep -Seconds 10
+            if ($process.HasExited) { throw "Application exited: $($process.ExitCode)" }
+            $programs = [Environment]::GetFolderPath('Programs')
+            $shell = New-Object -ComObject WScript.Shell
+            $shortcuts = @(Get-ChildItem $programs -Recurse -Filter '*.lnk' | Where-Object { $shell.CreateShortcut($_.FullName).TargetPath -eq $exe })
+            if ($shortcuts.Count -lt 1) { throw 'Start menu shortcut missing' }
+            Set-Clipboard -Value "【問題件協助】`n工單號碼：NATIVE-LINE-TEST`nFB：原生測試`n付款編號：NATIVE-PAY-TEST`n案件類型：貨況`n緊急程度：中`n狀況：虛構剪貼簿驗證案件"
+            node scripts/windows-e2e.mjs
+            $nativeExit = $LASTEXITCODE
+          } finally {
+            if ($process -and !$process.HasExited) { Stop-Process -Id $process.Id }
+            $uninstaller = Get-ChildItem $destination/*uninstall*.exe | Select-Object -First 1
+            if (!$uninstaller) { throw 'Uninstaller missing' }
+            Start-Process $uninstaller.FullName -ArgumentList '/S' -Wait
+            if (Test-Path $exe) { throw 'Uninstall left application behind' }
+            Write-Output 'Install, start menu shortcut, launch and uninstall verified.'
+          }
+          if ($nativeExit -ne 0) { throw 'Native E2E checks failed; see result JSON.' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

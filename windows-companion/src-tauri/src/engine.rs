@@ -99,7 +99,6 @@ impl Engine {
         if self.mode == "mock" {
             self.disk.mock_cases = self.cases.clone()
         }
-        self.disk.sent.retain(|_, t| *t > now() - 30 * 86400000);
         let mut tmp = tempfile::NamedTempFile::new_in(self.path.parent().ok_or("設定路徑錯誤")?)
             .map_err(|_| "無法建立設定暫存檔")?;
         tmp.write_all(&serde_json::to_vec(&self.disk).map_err(|_| "無法儲存設定")?)
@@ -159,7 +158,22 @@ impl Engine {
             self.last_sync = Some(iso(now()));
             return Ok(());
         }
-        match self.request("cases/list", None).await {
+        let response = if self.user.is_none() {
+            match self.request("auth/session", None).await {
+                Ok(session) => {
+                    self.user = session["user"]["email"].as_str().map(str::to_string);
+                    if self.user.is_some() {
+                        self.request("cases/list", None).await
+                    } else {
+                        Err("請重新登入".into())
+                    }
+                }
+                Err(error) => Err(error),
+            }
+        } else {
+            self.request("cases/list", None).await
+        };
+        match response {
             Ok(v) => {
                 let cases = v["cases"].as_array().ok_or("案件格式不符")?;
                 self.cases = cases
@@ -282,8 +296,12 @@ impl Engine {
             c["updatedAt"] = json!(iso(now()));
             let h = json!({"at":iso(now()),"source":"desktop","changes":changes});
             c["history"].as_array_mut().ok_or("歷程格式錯誤")?.push(h);
-            self.cases[i] = c;
-            self.save()?;
+            let previous = std::mem::replace(&mut self.cases[i], c);
+            if let Err(err) = self.save() {
+                self.cases[i] = previous;
+                self.disk.mock_cases = self.cases.clone();
+                return Err(err);
+            }
         }
         Ok(())
     }
@@ -345,7 +363,11 @@ impl Engine {
             draft["updatedAt"] = json!(iso(now()));
             draft["history"] = json!([{ "at":iso(now()),"source":"desktop","action":"created"}]);
             self.cases.push(draft);
-            self.save()?;
+            if let Err(err) = self.save() {
+                self.cases.pop();
+                self.disk.mock_cases = self.cases.clone();
+                return Err(err);
+            }
         }
         Ok(())
     }
@@ -384,18 +406,30 @@ impl Engine {
                     self.user.as_deref().unwrap_or("demo")
                 );
                 if !self.disk.sent.contains_key(&key) {
-                    found.push((
-                        key,
-                        id,
-                        if kind == "reminder" {
-                            "待辦提醒時間已到".into()
+                    let label = match c["caseType"].as_str().unwrap_or("") {
+                        "shopping_credit" => "購物金急件",
+                        "resend" => "商品補寄",
+                        "shipping_status" => "貨況查詢",
+                        "exchange" => "換貨",
+                        "return" => "退貨",
+                        "refund" => "退款",
+                        _ => "問題件",
+                    };
+                    let identifier = ["ticketNumber", "paymentNumber", "caseCode"]
+                        .iter()
+                        .find_map(|field| c[field].as_str().filter(|value| !value.is_empty()))
+                        .unwrap_or("");
+                    let detail = if kind == "reminder" {
+                        "待辦提醒時間已到".to_string()
+                    } else {
+                        let remaining = ms(&c["deadlineAt"]).unwrap_or(t) - t;
+                        if remaining > 0 {
+                            format!("距離回覆期限剩下 {} 分鐘", (remaining + 59999) / 60000)
                         } else {
-                            format!(
-                                "回覆期限提醒 · {}",
-                                c["paymentNumber"].as_str().unwrap_or("")
-                            )
-                        },
-                    ))
+                            format!("已逾期 {} 分鐘", -remaining / 60000)
+                        }
+                    };
+                    found.push((key, id, format!("{label} · {identifier}\n{detail}")))
                 }
             }
         }
@@ -511,5 +545,53 @@ mod tests {
             .change(1, 1, json!({"reminderAt":"2026-11-24T16:00:00"}))
             .await
             .is_err());
+    }
+
+    #[test]
+    fn old_open_reminder_claim_survives_save() {
+        let mut e = e();
+        let mut x = c();
+        x["deadlineAt"] = Value::Null;
+        x["reminderAt"] = json!(iso(now() - 40 * 86400000));
+        e.cases = vec![x];
+        let key = e.due(now())[0].0.clone();
+        e.disk.sent.insert(key.clone(), now() - 40 * 86400000);
+        e.save().unwrap();
+        let restored = Engine::load(e.path.clone());
+        assert!(restored.disk.sent.contains_key(&key));
+        assert!(restored.due(now()).is_empty());
+        let _ = std::fs::remove_file(e.path);
+    }
+
+    #[tokio::test]
+    async fn offline_keeps_cache_and_backs_off() {
+        let mut e = e();
+        e.mode = "live".into();
+        e.user = Some("isolated-test".into());
+        e.cases = vec![c()];
+        e.http = reqwest::Client::builder()
+            .no_proxy()
+            .resolve(
+                "problem-case-desk.floot.app",
+                "127.0.0.1:1".parse().unwrap(),
+            )
+            .timeout(std::time::Duration::from_millis(300))
+            .build()
+            .unwrap();
+        assert!(e.sync().await.is_err());
+        assert_eq!(e.cases.len(), 1);
+        assert!(e.sync_error.is_some());
+        assert!(e.next_sync > now() + 30000);
+        assert_eq!(e.failures, 1);
+    }
+    #[tokio::test]
+    async fn failed_save_does_not_create_success() {
+        let mut e = e();
+        e.path = e.path.join("missing").join("state.json");
+        let result = e
+            .create(json!({"situation":"虛構儲存失敗測試","deadlineAt":null,"reminderAt":null}))
+            .await;
+        assert!(result.is_err());
+        assert!(e.cases.is_empty());
     }
 }

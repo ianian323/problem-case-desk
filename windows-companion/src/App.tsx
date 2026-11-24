@@ -106,6 +106,7 @@ export default function App() {
       Promise.all([
         listen<Snapshot>("snapshot", (e) => setS(e.payload)),
         listen("show-settings", () => setPage("settings")),
+        listen<string>("action-error", (e) => setError(e.payload)),
         listen<{ id: number; custom: boolean }>("select-case", (e) => {
           setPage("home");
           setSelected(e.payload.id);

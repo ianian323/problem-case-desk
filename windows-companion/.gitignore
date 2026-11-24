@@ -2,3 +2,12 @@ node_modules/
 dist/
 src-tauri/target/
 *.log
+
+*-results.json
+*-panel.png
+preview-*.png
+empty.png
+panel.png
+panel-dark.png
+settings-dark.png
+panel-small.png

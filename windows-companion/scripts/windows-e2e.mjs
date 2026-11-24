@@ -1,12 +1,164 @@
-import {chromium} from 'playwright';
-import fs from 'node:fs';
-const checks=[];let browser;for(let i=0;i<20;i++){try{browser=await chromium.connectOverCDP('http://127.0.0.1:9222');break}catch{await new Promise(r=>setTimeout(r,1000))}}if(!browser)throw Error('WebView2 debug endpoint unavailable');
-const context=browser.contexts()[0];let page=context.pages()[0];for(let i=0;!page&&i<10;i++){await new Promise(r=>setTimeout(r,500));page=context.pages()[0]};if(!page)throw Error('No application WebView');await page.waitForFunction(()=>!!window.__TAURI_INTERNALS__);
-const call=(op,payload=null)=>page.evaluate(({op,payload})=>window.__TAURI_INTERNALS__.invoke('act',{op,payload}),{op,payload});
-const assert=(condition,name)=>{if(!condition)throw Error(name);checks.push(name)};
-await page.getByText('今天，掌握每一件事。').waitFor();const start=await call('diagnostics');assert(start.width>=380&&start.width<=820,'native panel width');assert(start.visible,'native window visible');let state=await call('snapshot');await call('settings',{...state.settings,topmost:false});assert(!(await call('diagnostics')).topmost,'native topmost toggle off');state=await call('snapshot');await call('settings',{...state.settings,topmost:true});assert((await call('diagnostics')).topmost,'native topmost toggle on');
-await page.getByRole('button',{name:'收合面板'}).click();let small=await call('diagnostics');assert(small.width<=110&&small.height<=180,'native collapse shrinks actual HWND');await call('expand');assert((await call('diagnostics')).width>small.width,'native expand restores HWND');
-await page.getByRole('button',{name:'隱藏至系統匣'}).click();assert(!(await call('diagnostics')).visible,'X hides window without exiting');await call('expand');
-await call('sample');state=await call('snapshot');let c=state.cases.at(-1);const deadline=c.deadlineAt;await call('snooze',{id:c.id,minutes:30});state=await call('snapshot');c=state.cases.find(x=>x.id===c.id);assert(c.deadlineAt===deadline,'native snooze preserves deadline');
-const count=(await call('diagnostics')).sentCount;await call('change',{id:c.id,version:c.version,changes:{reminderAt:new Date(Date.now()+3000).toISOString(),reminderEnabled:true}});await call('hide');await new Promise(r=>setTimeout(r,7500));const reminder=await call('diagnostics');assert(reminder.sentCount===count+1,'background reminder claimed while hidden');assert(!reminder.notificationError,'Windows Toast API accepted notification');await new Promise(r=>setTimeout(r,4500));assert((await call('diagnostics')).sentCount===count+1,'background reminder not repeated');await call('expand');await page.screenshot({path:'native-panel.png'});state=await call('snapshot');c=state.cases.find(x=>x.id===c.id);await call('change',{id:c.id,version:c.version,changes:{status:'completed'}});state=await call('snapshot');assert(state.cases.find(x=>x.id===c.id).reminderEnabled===false,'complete stops reminders');
-fs.writeFileSync('native-e2e-results.json',JSON.stringify({checks,passed:checks.length,note:'Toast API acceptance is verified; human visibility and toast-button clicks require Windows user acceptance testing.'},null,2));console.log(JSON.stringify({checks,passed:checks.length},null,2));await browser.close();
+import { chromium } from "playwright";
+import fs from "node:fs";
+const checks = [];
+let browser;
+let lastConnectionError;
+let page;
+try {
+  for (let i = 0; i < 20; i++) {
+    try {
+      browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
+      break;
+    } catch (error) {
+      lastConnectionError = String(error);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  if (!browser)
+    throw Error("WebView2 debug endpoint unavailable: " + lastConnectionError);
+  const context = browser.contexts()[0];
+  page = context.pages()[0];
+  for (let i = 0; !page && i < 10; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    page = context.pages()[0];
+  }
+  if (!page) throw Error("No application WebView");
+  await page.waitForFunction(() => !!window.__TAURI_INTERNALS__);
+  const call = (op, payload = null) =>
+    page.evaluate(
+      ({ op, payload }) =>
+        window.__TAURI_INTERNALS__.invoke("act", { op, payload }),
+      { op, payload },
+    );
+  const assert = (condition, name) => {
+    if (!condition) throw Error(name);
+    checks.push(name);
+  };
+  await page.getByText("今天，掌握每一件事。").waitFor();
+  const start = await call("diagnostics");
+  assert(start.width >= 380 && start.width <= 820, "native panel width");
+  assert(start.visible, "native window visible");
+  let state = await call("snapshot");
+  await call("settings", { ...state.settings, topmost: false });
+  assert(!(await call("diagnostics")).topmost, "native topmost toggle off");
+  state = await call("snapshot");
+  await call("settings", { ...state.settings, topmost: true });
+  assert((await call("diagnostics")).topmost, "native topmost toggle on");
+  await page.getByRole("button", { name: "收合面板" }).click();
+  let small = await call("diagnostics");
+  assert(
+    small.width <= 110 && small.height <= 180,
+    "native collapse shrinks actual HWND",
+  );
+  await call("expand");
+  assert(
+    (await call("diagnostics")).width > small.width,
+    "native expand restores HWND",
+  );
+  await page.getByRole("button", { name: "隱藏至系統匣" }).click();
+  assert(
+    !(await call("diagnostics")).visible,
+    "X hides window without exiting",
+  );
+  await call("expand");
+  await page
+    .getByRole("button", { name: "貼上 LINE 案件", exact: true })
+    .click();
+  await page.getByRole("dialog").waitFor();
+  assert(
+    (await page.getByLabel("LINE 訊息").inputValue()).includes(
+      "NATIVE-LINE-TEST",
+    ),
+    "native Windows clipboard read",
+  );
+  await page
+    .getByRole("button", { name: "辨識並確認資料", exact: false })
+    .click();
+  const inputTime = new Date(Date.now() + 8 * 3600000 + 3600000)
+    .toISOString()
+    .slice(0, 16);
+  await page.getByLabel("下一次提醒 · 台灣時間").fill(inputTime);
+  await page.getByRole("button", { name: "建立案件", exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  assert(
+    (await call("snapshot")).cases.some(
+      (c) => c.ticketNumber === "NATIVE-LINE-TEST",
+    ),
+    "native paste preview creates persisted mock case",
+  );
+  await call("sample");
+  state = await call("snapshot");
+  let c = state.cases.at(-1);
+  const deadline = c.deadlineAt;
+  await call("snooze", { id: c.id, minutes: 30 });
+  state = await call("snapshot");
+  c = state.cases.find((x) => x.id === c.id);
+  assert(c.deadlineAt === deadline, "native snooze preserves deadline");
+  const count = (await call("diagnostics")).sentCount;
+  await call("change", {
+    id: c.id,
+    version: c.version,
+    changes: {
+      reminderAt: new Date(Date.now() + 3000).toISOString(),
+      reminderEnabled: true,
+    },
+  });
+  await call("hide");
+  await new Promise((r) => setTimeout(r, 7500));
+  const reminder = await call("diagnostics");
+  assert(
+    reminder.sentCount === count + 1,
+    "background reminder claimed while hidden",
+  );
+  assert(
+    !reminder.notificationError,
+    "Windows Toast API accepted notification: " +
+      (reminder.notificationError || "OK"),
+  );
+  await new Promise((r) => setTimeout(r, 4500));
+  assert(
+    (await call("diagnostics")).sentCount === count + 1,
+    "background reminder not repeated",
+  );
+  await call("expand");
+  await page.screenshot({ path: "native-panel.png" });
+  state = await call("snapshot");
+  c = state.cases.find((x) => x.id === c.id);
+  await call("change", {
+    id: c.id,
+    version: c.version,
+    changes: { status: "completed" },
+  });
+  state = await call("snapshot");
+  assert(
+    state.cases.find((x) => x.id === c.id).reminderEnabled === false,
+    "complete stops reminders",
+  );
+  fs.writeFileSync(
+    "native-e2e-results.json",
+    JSON.stringify(
+      {
+        checks,
+        passed: checks.length,
+        note: "Toast API acceptance is verified; human visibility and toast-button clicks require Windows user acceptance testing.",
+      },
+      null,
+      2,
+    ),
+  );
+  console.log(JSON.stringify({ checks, passed: checks.length }, null, 2));
+} catch (error) {
+  fs.writeFileSync(
+    "native-e2e-results.json",
+    JSON.stringify(
+      { checks, passed: checks.length, error: String(error) },
+      null,
+      2,
+    ),
+  );
+  if (page) await page.screenshot({ path: "native-panel.png" }).catch(() => {});
+  console.error(error);
+  process.exitCode = 1;
+} finally {
+  if (browser) await browser.close().catch(() => {});
+}

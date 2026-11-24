@@ -175,8 +175,12 @@ fn notify(
                                         .get(2)
                                         .and_then(|x| x.parse::<i64>().ok())
                                         .unwrap_or(30);
-                                    let _ =
-                                        perform(&app, "snooze", json!({"id":id,"minutes":n})).await;
+                                    if let Err(error) =
+                                        perform(&app, "snooze", json!({"id":id,"minutes":n})).await
+                                    {
+                                        let _ = app.emit("action-error", error);
+                                        let _ = perform(&app, "expand", Value::Null).await;
+                                    }
                                 } else {
                                     let _ = perform(&app, "expand", json!(null)).await;
                                     let _ = app.emit(
@@ -194,9 +198,12 @@ fn notify(
         .map_err(|_| "通知動作註冊失敗")?;
     let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_ID))
         .map_err(|_| "Windows 通知服務無法使用")?;
-    notifier
-        .Show(&toast)
-        .map_err(|_| "Windows 拒絕顯示通知；請檢查通知設定")?;
+    notifier.Show(&toast).map_err(|error| {
+        format!(
+            "Windows 拒絕顯示通知；請檢查通知設定（HRESULT {:#010X}）",
+            error.code().0
+        )
+    })?;
     static TOASTS: std::sync::OnceLock<std::sync::Mutex<Vec<(i64, ToastNotification)>>> =
         std::sync::OnceLock::new();
     if let Ok(mut toasts) = TOASTS
@@ -373,6 +380,13 @@ async fn act(app: tauri::AppHandle, op: String, payload: Option<Value>) -> Resul
     r
 }
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    // Explicit opt-in for local installed-build automation. Normal launches have no debug port.
+    #[cfg(windows)]
+    if std::env::var("PCD_TEST_WEBVIEW_PORT").as_deref() == Ok("9222") {
+        context.config_mut().app.windows[0].additional_browser_args =
+            Some("--remote-debugging-port=9222".into());
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             let a = app.clone();
@@ -522,6 +536,6 @@ pub fn run() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("無法啟動問題件懸浮提醒助手");
 }
