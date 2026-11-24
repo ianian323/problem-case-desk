@@ -14,7 +14,7 @@ Tauri 2 / React / TypeScript / Rust 的 Windows 桌面應用程式。用途是�
 
 ## 覆蓋安裝
 
-v0.1.1 直接整合在同一個應用程式。先從系統匣「結束程式」，再執行新版安裝檔並使用原安裝位置。應用程式識別碼、案件／設定檔位置及安全憑證儲存方式沿用原版，不需另裝附加工具。
+v0.1.1 直接整合在同一個應用程式。先從系統匣「結束程式」，再執行新版安裝檔並使用原安裝位置。應用程式識別碼、案件／設定檔位置及安全憑證儲存方式沿用原版，不需另裝附加工具。Windows 自動測試已實際從 v0.1.0 覆蓋升級，確認案件、處理紀錄及原偏好完整保留。
 
 ## 開始使用
 
@@ -84,6 +84,7 @@ GitHub 的實際 workflow 位於儲存庫根目錄 `.github/workflows/windows-co
 - `src/App.tsx`、`src/style.css`：面板、貼上預覽、提醒與設定。
 - `src-tauri/src/engine.rs`：資料模式、固定 origin API、背景提醒規則、去重與保存。
 - `src-tauri/src/desktop.rs`：原生視窗／工作區、系統匣、Credential Manager、WinRT Toast、原生診斷。
+- `scripts/windows-upgrade.mjs`：舊版安裝寫入虛構案件與設定、新版覆蓋安裝後比對資料的遷移測試。
 - `scripts/windows-e2e.mjs`：安裝版 WebView2 CDP 測試；除 CI 以 PCD_TEST_WEBVIEW_PORT=9222 開啟的測試程序外，正常啟動不啟用遠端除錯埠。
 - `docs/TEST-RESULTS.md`：實際結果與仍待真人 Windows 裝置驗收項目。
 
