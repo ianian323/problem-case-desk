@@ -25,7 +25,7 @@
 | 期限 | **不存在 deadlineAt** | 正式模式保持 null；不使用 reminderAt 代替 |
 | 希望回覆時間 | desiredReplyText:string | 保留原文，不自動猜絕對時間 |
 | 提醒 | reminderAt / reminderEnabled | 只更新提醒欄位，ISO 帶時區 |
-| 緊急程度 | priority: high / medium / low / null | 高才顯示倒數，無期限不造假 |
+| 緊急程度 | priority: high / medium / low / null | 畫面倒數依使用者複選；優先期限、其次已啟用提醒，無時間不造假 |
 | 狀態 | pending/in_progress/waiting_warehouse/waiting_manager/waiting_other/completed | 一對一映射繁體中文 |
 | 公版資料 | templateType、ticketNumber、paymentNumber、fb、cart、channel、caseType、amount、situation、rawLineMessage、notes、nextStep | 使用實際 create schema，購物金沒有工單仍可建立 |
 | 新增 | POST `/_api/cases/create` | 欄位完整、allowDuplicate=false，成功取得 case 後更新；失敗不顯示成功 |
