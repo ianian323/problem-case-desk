@@ -7,7 +7,9 @@ let page;
 try {
   for (let i = 0; i < 20; i++) {
     try {
-      browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
+      browser = await chromium.connectOverCDP(
+        i % 2 === 0 ? "http://127.0.0.1:9222" : "http://localhost:9222",
+      );
       break;
     } catch (error) {
       lastConnectionError = String(error);

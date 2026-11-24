@@ -54,10 +54,13 @@ jobs:
             $process = Start-Process $exe -PassThru
             Start-Sleep -Seconds 10
             if ($process.HasExited) { throw "Application exited: $($process.ExitCode)" }
-            $programs = [Environment]::GetFolderPath('Programs')
+            $programRoots = @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('CommonPrograms'))
             $shell = New-Object -ComObject WScript.Shell
-            $shortcuts = @(Get-ChildItem $programs -Recurse -Filter '*.lnk' | Where-Object { $shell.CreateShortcut($_.FullName).TargetPath -eq $exe })
-            if ($shortcuts.Count -lt 1) { throw 'Start menu shortcut missing' }
+            $shortcutInfo = @(Get-ChildItem $programRoots -Recurse -Filter '*.lnk' | ForEach-Object { [PSCustomObject]@{Path=$_.FullName; Target=$shell.CreateShortcut($_.FullName).TargetPath} })
+            $shortcutInfo | Where-Object { $_.Path -like '*問題件*' -or $_.Target -like '*problem-case*' } | Format-List
+            $expectedHash = (Get-FileHash $exe -Algorithm SHA256).Hash
+            $shortcuts = @($shortcutInfo | Where-Object { $_.Target -and (Test-Path -LiteralPath $_.Target -PathType Leaf) -and ((Get-FileHash -LiteralPath $_.Target -Algorithm SHA256).Hash -eq $expectedHash) })
+            $shortcutOk = $shortcuts.Count -gt 0
             Set-Clipboard -Value "【問題件協助】`n工單號碼：NATIVE-LINE-TEST`nFB：原生測試`n付款編號：NATIVE-PAY-TEST`n案件類型：貨況`n緊急程度：中`n狀況：虛構剪貼簿驗證案件"
             node scripts/windows-e2e.mjs
             $nativeExit = $LASTEXITCODE
@@ -67,9 +70,11 @@ jobs:
             if (!$uninstaller) { throw 'Uninstaller missing' }
             Start-Process $uninstaller.FullName -ArgumentList '/S' -Wait
             if (Test-Path $exe) { throw 'Uninstall left application behind' }
-            Write-Output 'Install, start menu shortcut, launch and uninstall verified.'
+            Write-Output 'Uninstall verified.'
           }
+          if (!$shortcutOk) { throw 'Start menu shortcut missing or target differs; see shortcut diagnostics.' }
           if ($nativeExit -ne 0) { throw 'Native E2E checks failed; see result JSON.' }
+          Write-Output 'Install, start menu shortcut, launch and native checks verified.'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
