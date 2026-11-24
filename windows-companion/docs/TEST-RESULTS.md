@@ -1,6 +1,6 @@
-# v0.1.2 同步修正候選版
+# v0.1.2 同步修正預覽版
 
-2026-11-24（Asia/Taipei）。正式後台修正尚待明確核准發布，未修改正式案件。
+測試日期：2026-11-24（Asia/Taipei）。使用者於 2026-11-25 核准正式發布；後台修正已於 02:37（台灣時間）上線，版本及來源一致性檢查通過。未修改正式案件。
 
 - 功能程式版本：`43791c70cf934f39276c14b967e739fe101b1e32`。
 - [Windows Actions #45368076161](https://github.com/ianian323/problem-case-desk/actions/runs/45368076161)：TypeScript/Vite、Vitest **18/18**、Windows Rust **26/26** 通過（另 1 項需顯式選用的暫存後台測試）。
@@ -12,7 +12,7 @@
 - [實際安裝 Artifact](https://github.com/ianian323/problem-case-desk/actions/runs/45368076161/artifacts/14907229620) 含安裝 EXE、主程式、兩份測試 JSON 與四張原生畫面。
 - 安裝檔 SHA-256：`fa6bfd07d5c65480a5f1b5dca52bb55a68e8ce1473bb2db9c112670026ba23c0`。
 
-範圍、重跑方式、正式後台四個待發布修正與審核阻擋原因見 [SYNC-FIX.md](SYNC-FIX.md)。Windows 10/11 使用者裝置、多螢幕 DPI、通知按鈕及真正重開機仍需現場確認。
+範圍、重跑方式、正式後台四個已發布修正及版本驗證見 [SYNC-FIX.md](SYNC-FIX.md)。Windows 10/11 使用者裝置、多螢幕 DPI、通知按鈕及真正重開機仍需現場確認。
 
 下方保留 v0.1.1／v0.1.0 歷史驗證，不能替代本次同步驗證。
 

@@ -9,7 +9,7 @@
 - 401 後沒有直接重新登入表單，舊資料仍可能留在畫面；404／409 拒絕更新後沒有立即刷新。
 - 更新成功後再拉取失敗、或成功回應沒有案件內容時，舊版沒有清楚區分已確認寫入與未確認結果。
 
-這些是程式碼及測試確認的缺口；尚未取得使用者原電腦的版本號與錯誤訊息，不能斷言每一次回報都由同一原因造成。
+這些是程式碼及測試確認的缺口；使用者已確認原電腦為 v0.1.1，但尚未取得該電腦的錯誤訊息與紀錄，不能斷言每一次回報都由同一原因造成。
 
 ## 修正內容
 
@@ -30,15 +30,15 @@
 
 重新執行 scratch 整合測試需在空資料庫的暫存 Floot 分支，以 QA-only `flootPreviewPublic` 開放受案件登入驗證保護的端點；設定 `PCD_QA_ORIGIN` 與一次性 `PCD_QA_PASSWORD` 後執行 `cargo test scratch_backend_sync_smoke -- --ignored --nocapture`。測試程式拒絕正式網域；原生正式編譯不包含任意後台位址覆寫功能。QA-only 公開預覽標記沒有加到主專案。
 
-## 尚待核准的正式後台變更
+## 已核准並發布的正式後台變更
 
-主 Floot 專案保存了以下四個檔案的修正，型別檢查通過，**尚未發布**：
+主 Floot 專案的以下四個檔案修正已通過型別檢查及暫存後台跨端測試，經使用者核准，於 **2026-11-25 02:37（台灣時間）正式發布**：
 
 1. `helpers/caseStore.tsx`：回應 `Cache-Control: private, no-store`；刪除以版本條件執行，保留負責人／管理員授權。
 2. `endpoints/cases/delete_POST.schema.ts`：可選的 `expectedVersion`，相容舊網頁呼叫。
 3. `endpoints/cases/delete_POST.ts`：將版本交給存取層檢查。
 4. `helpers/useProblemCases.tsx`：網頁重新取得焦點時重整清單；保留既有 Realtime，沒有新增持續輪詢。
 
-需要使用者明確同意正式發布：先前發布呼叫被自動審核拒絕，理由是本次只授權排錯，尚未授權立即發布包含永久刪除行為的正式變更。發布前會再次比對，避免夾帶其他人的改動。沒有任何資料庫 schema migration 或既有案件刪除。
+發布版本：`17955454501181223ea7f-5d3f-4ea3-8b08-4b40442a60c1`。來源 digest：`3b98f05d55d2a59f2ffba4a83171b23b4b78f5b4e2763cb9d02a2c77eee66649`。發布前確認只有上述四個檔案，發布後 compare_published_source 確認線上來源完全一致。正式首頁回傳 200；未登入案件 API 回傳預期的 401、`Cache-Control: private, no-store`，並帶有新的版本標頭。沒有資料庫 schema migration 或既有案件刪除。
 
 Windows Server 2025 安裝版的 26 項操作、v0.1.1 → v0.1.2 的 3 項資料保留、安裝／捷徑啟動／解除安裝／autostart 清理通過。原生自動操作使用本機示範資料，結果見 [TEST-RESULTS.md](TEST-RESULTS.md)。Windows 10/11 使用者裝置與公司網路仍需現場確認。

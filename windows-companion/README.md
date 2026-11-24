@@ -1,10 +1,10 @@
-# 問題件懸浮提醒助手 v0.1.2（同步修正候選版）
+# 問題件懸浮提醒助手 v0.1.2（同步修正預覽版）
 
 Tauri 2 / React / TypeScript / Rust 的 Windows 桌面應用程式。用途是急件倒數、今日待辦、Windows 背景通知與快速貼上；完整案件管理仍使用 <https://problem-case-desk.floot.app>。
 
 ## 下載與安裝
 
-同步修正說明與真實後端測試：[docs/SYNC-FIX.md](docs/SYNC-FIX.md)。v0.1.2 的 Windows 建置：[Actions #45368076161](https://github.com/ianian323/problem-case-desk/actions/runs/45368076161)，[已驗證的安裝產物](https://github.com/ianian323/problem-case-desk/actions/runs/45368076161/artifacts/14907229620)（先解壓縮，再執行 setup.exe）。正式後台的四個檔案修正尚待發布核准；目前已發布的安裝版仍為 [v0.1.1](https://github.com/ianian323/problem-case-desk/releases/tag/desktop-v0.1.1-preview.1)。私人專案需要有權限的 GitHub 帳號。
+[下載 Windows x64 v0.1.2 安裝檔](https://github.com/ianian323/problem-case-desk/releases/download/desktop-v0.1.2-preview.1/ProblemCaseDeskCompanion-0.1.2-windows-x64-setup.exe)，或開啟 [v0.1.2 發行頁](https://github.com/ianian323/problem-case-desk/releases/tag/desktop-v0.1.2-preview.1) 取得完整來源、校驗碼與測試結果。私人專案需要有權限的 GitHub 帳號。同步修正與真實後端測試見 [docs/SYNC-FIX.md](docs/SYNC-FIX.md)。正式後台修正已於 2026-11-25 02:37（台灣時間）發布，Windows 安裝版已通過 [Actions #45368076161](https://github.com/ianian323/problem-case-desk/actions/runs/45368076161)。
 
 在 GitHub 分支 `codex/windows-companion` 的「Windows companion installer」成功執行紀錄，下載 `problem-case-companion-windows-x64` Artifact，解壓後執行 `*-setup.exe`。這是 NSIS 每位使用者安裝，不強制要求系統管理員權限。安裝位置可自行選擇，開始功能表會建立捷徑；可從 Windows「已安裝的應用程式」或安裝目錄的解除安裝程式移除。
 
@@ -47,7 +47,7 @@ v0.1.2 直接整合在同一個應用程式。先從系統匣「結束程式」�
 
 背景接收 Floot Realtime 變更通知，約兩秒內合併刷新；重連後同步，啟動與展開也會同步。即時連線失敗時每 30 秒拉取，連線正常時每 15 分鐘安全重整。失敗退避至最長 10 分鐘，保留本次執行最後成功資料並顯示異常。一般斷線仍會依快取提醒（可能落後網站最新狀態）；登入失效時暫停正式提醒，重新登入後恢復。
 
-後端檢查、欄位對照、相容改動方案見 [docs/FLOOT-INTEGRATION.md](docs/FLOOT-INTEGRATION.md)。本次四個後台修正已保存、型別檢查通過，尚未發布，詳見 SYNC-FIX。
+後端檢查、欄位對照、相容改動方案見 [docs/FLOOT-INTEGRATION.md](docs/FLOOT-INTEGRATION.md)。本次四個後台修正已核准並發布，詳見 SYNC-FIX。
 
 ## 本機資料與通知限制
 
