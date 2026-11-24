@@ -1,0 +1,11 @@
+{
+  "name": "problem-case-desk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "問題件助理｜Problem Case Desk DEMO",
+  "scripts": {
+    "start": "node server/mock-api-server.js",
+    "test": "node tests/core.test.js"
+  },
+  "engines": { "node": ">=18" }
+}

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>問題件助理｜Problem Case Desk（DEMO）</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232459d8'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3E問%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+  <script>
+    // 主題提早套用，避免閃爍
+    (function () {
+      try {
+        var s = JSON.parse(localStorage.getItem('pcd.settings.v1') || '{}');
+        var t = s.theme || 'system';
+        if (t === 'system') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar" aria-label="主選單"></aside>
+    <div class="main">
+      <header class="topbar" id="topbar"></header>
+      <main class="view" id="view"></main>
+    </div>
+  </div>
+  <div id="modal-root"></div>
+  <div id="dropdown-root"></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <!-- 核心模組（不依賴畫面，可被 Node 模擬 API 與桌面 APP 規格共用） -->
+  <script src="js/core/time.js"></script>
+  <script src="js/core/model.js"></script>
+  <script src="js/core/parser.js"></script>
+  <script src="js/core/repository.js"></script>
+  <script src="js/core/case-service.js"></script>
+  <script src="js/core/api.js"></script>
+  <script src="js/core/seed.js"></script>
+  <!-- 網頁端 -->
+  <script src="js/reminder-engine.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
