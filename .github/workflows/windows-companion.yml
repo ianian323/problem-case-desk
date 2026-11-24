@@ -1,0 +1,63 @@
+name: Windows companion installer
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/windows-companion']
+    paths: ['windows-companion/**', '.github/workflows/windows-companion.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: windows-companion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: windows-companion/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows-companion/src-tauri -> target
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - run: npm run tauri -- build --bundles nsis
+      - name: Verify installer and portable executable exist
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          if (!$installer) { throw 'NSIS installer missing' }
+          Get-FileHash $installer.FullName -Algorithm SHA256 | Format-List
+          if (!(Test-Path src-tauri/target/release/problem-case-companion.exe)) { throw 'Application missing' }
+      - name: Smoke install, launch, uninstall
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName
+          $destination = Join-Path $env:RUNNER_TEMP 'pcd-installed'
+          $setup = Start-Process $installer -ArgumentList '/S', "/D=$destination" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Install failed: $($setup.ExitCode)" }
+          $exe = Join-Path $destination 'problem-case-companion.exe'
+          if (!(Test-Path $exe)) { throw 'Installed executable missing' }
+          $process = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 10
+          if ($process.HasExited) { throw "Application exited: $($process.ExitCode)" }
+          Stop-Process -Id $process.Id
+          $uninstaller = Get-ChildItem $destination/*uninstall*.exe | Select-Object -First 1
+          if (!$uninstaller) { throw 'Uninstaller missing' }
+          Start-Process $uninstaller.FullName -ArgumentList '/S' -Wait
+          if (Test-Path $exe) { throw 'Uninstall left application behind' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: problem-case-companion-windows-x64
+          path: |
+            windows-companion/src-tauri/target/release/bundle/nsis/*-setup.exe
+            windows-companion/src-tauri/target/release/problem-case-companion.exe
+          if-no-files-found: error
+          retention-days: 30
