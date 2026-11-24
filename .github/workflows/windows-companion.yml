@@ -24,6 +24,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: windows-companion/src-tauri -> target
+          cache-on-failure: true
       - run: npm ci
       - run: npm test
       - run: npm run build
@@ -45,19 +46,25 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "Install failed: $($setup.ExitCode)" }
           $exe = Join-Path $destination 'problem-case-companion.exe'
           if (!(Test-Path $exe)) { throw 'Installed executable missing' }
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
           $process = Start-Process $exe -PassThru
           Start-Sleep -Seconds 10
           if ($process.HasExited) { throw "Application exited: $($process.ExitCode)" }
-          Stop-Process -Id $process.Id
+          node scripts/windows-e2e.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native E2E checks failed' }
+          if (!$process.HasExited) { Stop-Process -Id $process.Id }
           $uninstaller = Get-ChildItem $destination/*uninstall*.exe | Select-Object -First 1
           if (!$uninstaller) { throw 'Uninstaller missing' }
           Start-Process $uninstaller.FullName -ArgumentList '/S' -Wait
           if (Test-Path $exe) { throw 'Uninstall left application behind' }
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: problem-case-companion-windows-x64
           path: |
             windows-companion/src-tauri/target/release/bundle/nsis/*-setup.exe
             windows-companion/src-tauri/target/release/problem-case-companion.exe
+            windows-companion/native-e2e-results.json
+            windows-companion/native-panel.png
           if-no-files-found: error
           retention-days: 30
