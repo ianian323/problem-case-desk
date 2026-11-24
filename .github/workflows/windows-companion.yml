@@ -58,6 +58,7 @@ jobs:
           try {
             $setup = Start-Process $oldInstaller -ArgumentList '/S', "/D=$destination" -Wait -PassThru
             if ($setup.ExitCode -ne 0) { throw 'Previous version installation failed' }
+            $oldHash = (Get-FileHash $exe).Hash
             $process = Start-Process $exe -PassThru
             Start-Sleep -Seconds 5
             $env:UPGRADE_PHASE = 'seed'
@@ -67,7 +68,12 @@ jobs:
             $process.WaitForExit()
             $setup = Start-Process $newInstaller -ArgumentList '/S', "/D=$destination" -Wait -PassThru
             if ($setup.ExitCode -ne 0) { throw 'In-place upgrade installer failed' }
-            if ((Get-FileHash $exe).Hash -ne (Get-FileHash src-tauri/target/release/problem-case-companion.exe).Hash) { throw 'Upgrade did not replace the installed binary' }
+            # Tauri embeds NSS in the NSIS payload and restores UNK in the portable binary.
+            # Those files intentionally have different hashes; verify the installed version.
+            if ((Get-FileHash $exe).Hash -eq $oldHash) { throw 'Upgrade kept the previous binary' }
+            $installedVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion
+            if ($installedVersion -ne '0.1.1') { throw "Unexpected installed version: $installedVersion" }
+            Write-Output "In-place installer replaced v0.1.0 with $installedVersion."
             $process = Start-Process $exe -PassThru
             Start-Sleep -Seconds 5
             $env:UPGRADE_PHASE = 'verify'
