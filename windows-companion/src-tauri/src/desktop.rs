@@ -241,7 +241,11 @@ async fn perform(app: &tauri::AppHandle, op: &str, p: Value) -> Result<Value, St
                 .map_err(|_| "無法隱藏視窗")?;
         }
         "open-web" => {
-            open_web(p["id"].as_i64())?;
+            open_web(if e.mode == "live" {
+                p["id"].as_i64()
+            } else {
+                None
+            })?;
         }
         "sync" => {
             e.next_sync = 0;
@@ -351,7 +355,7 @@ async fn perform(app: &tauri::AppHandle, op: &str, p: Value) -> Result<Value, St
             let w = app.get_webview_window("main").ok_or("找不到視窗")?;
             let size = w.outer_size().map_err(|_| "無法讀取視窗")?;
             return Ok(
-                json!({"width":size.width,"height":size.height,"visible":w.is_visible().unwrap_or(false),"topmost":w.is_always_on_top().unwrap_or(false),"sentCount":e.disk.sent.len(),"notificationError":e.notification_error}),
+                json!({"width":size.width,"height":size.height,"visible":w.is_visible().unwrap_or(false),"topmost":w.is_always_on_top().unwrap_or(false),"sentCount":e.disk.sent.len(),"autostart":app.autolaunch().is_enabled().unwrap_or(false),"notificationError":e.notification_error}),
             );
         }
         "monitors" => {
@@ -395,7 +399,11 @@ pub fn run() {
             });
         }))
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .app_name("問題件懸浮提醒助手")
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![act])
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -417,6 +425,7 @@ pub fn run() {
                     }
                 }
             }
+            engine.disk.settings.autostart = app.autolaunch().is_enabled().unwrap_or(false);
             let top = engine.disk.settings.topmost;
             app.manage(Shared(Arc::new(tokio::sync::Mutex::new(engine))));
             let w = app.get_webview_window("main").unwrap();

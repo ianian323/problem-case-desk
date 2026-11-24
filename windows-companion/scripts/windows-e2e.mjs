@@ -46,6 +46,18 @@ try {
   state = await call("snapshot");
   await call("settings", { ...state.settings, topmost: true });
   assert((await call("diagnostics")).topmost, "native topmost toggle on");
+  state = await call("snapshot");
+  await call("settings", { ...state.settings, autostart: true });
+  assert(
+    (await call("diagnostics")).autostart,
+    "native Windows autostart enabled",
+  );
+  state = await call("snapshot");
+  await call("settings", { ...state.settings, autostart: false });
+  assert(
+    !(await call("diagnostics")).autostart,
+    "native Windows autostart disabled",
+  );
   await page.getByRole("button", { name: "收合面板" }).click();
   let small = await call("diagnostics");
   assert(
@@ -135,6 +147,12 @@ try {
   assert(
     state.cases.find((x) => x.id === c.id).reminderEnabled === false,
     "complete stops reminders",
+  );
+  state = await call("snapshot");
+  await call("settings", { ...state.settings, autostart: true });
+  assert(
+    (await call("diagnostics")).autostart,
+    "autostart registered before uninstall cleanup check",
   );
   fs.writeFileSync(
     "native-e2e-results.json",

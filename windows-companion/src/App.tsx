@@ -170,13 +170,14 @@ export default function App() {
       setDraft(parseLine(text || ""));
       setStep(false);
     } catch {
+      setRaw("");
       setDraft(blank());
       setStep(false);
       setError("無法讀取剪貼簿，請在文字框按 Ctrl+V 貼上");
     }
   };
   const setting = (change: Partial<Settings>) =>
-    s && run("settings", { ...s.settings, ...change });
+    s && !busy && run("settings", { ...s.settings, ...change });
   if (!s)
     return (
       <main className="loading">
@@ -1014,7 +1015,7 @@ export default function App() {
             onClick={() => run("open-web", { id: c.id })}
           >
             <ExternalLink size={14} />
-            在完整後台開啟
+            {s.mode === "mock" ? "開啟後台首頁" : "在完整後台開啟"}
           </button>
         </Modal>
       )}

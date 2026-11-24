@@ -38,7 +38,7 @@ export async function act(op: string, payload: any = null): Promise<any> {
   if (op === "open-web") {
     window.open(
       "https://problem-case-desk.floot.app" +
-        (payload?.id ? "/cases?id=" + payload.id : ""),
+        (mock.mode === "live" && payload?.id ? "/cases?id=" + payload.id : ""),
       "_blank",
       "noopener",
     );

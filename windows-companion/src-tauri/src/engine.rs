@@ -223,7 +223,6 @@ impl Engine {
         }
         self.disk.mock_cases = self.cases.clone();
         self.cases.clear();
-        self.disk.settings.paused = false;
         self.user = Some(v["user"]["email"].as_str().unwrap_or(&email).into());
         self.mode = "live".into();
         self.last_sync = None;
