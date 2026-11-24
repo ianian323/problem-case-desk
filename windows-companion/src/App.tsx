@@ -20,6 +20,7 @@ import {
   AlertCircle,
   Sun,
   Moon,
+  Trash2,
 } from "lucide-react";
 import { act, native } from "./bridge";
 import {
@@ -33,6 +34,7 @@ import {
   countdownTarget,
   countdownSelection,
   scopeKey,
+  canDeleteCase,
   blank,
   parseLine,
   fromInput,
@@ -71,6 +73,7 @@ export default function App() {
     [now, setNow] = useState(Date.now()),
     [page, setPage] = useState("home"),
     [selected, setSelected] = useState<number | null>(null),
+    [deleteConfirm, setDeleteConfirm] = useState(false),
     [selectedScope, setSelectedScope] = useState<string | null>(null),
     [countdownPicker, setCountdownPicker] = useState<{
       scope: string;
@@ -93,7 +96,7 @@ export default function App() {
     setError("");
     try {
       const scopedPayload =
-        native && ["create", "change", "snooze"].includes(op)
+        native && ["create", "change", "snooze", "delete"].includes(op)
           ? {
               ...(payload as object),
               _scope: `${s?.mode}:${s?.user ?? "demo"}`,
@@ -101,6 +104,14 @@ export default function App() {
           : payload;
       const v = await act(op, scopedPayload);
       setS(v);
+      if (["create", "change", "snooze", "delete"].includes(op)) {
+        setMessage(
+          v.mode === "live"
+            ? (op === "delete" ? "已從後台刪除案件" : "已儲存到後台") +
+                (v.syncError ? "；列表刷新失敗，請立即同步確認。" : "")
+            : "已儲存本機示範資料；不會寫入後台",
+        );
+      }
       return true;
     } catch (e) {
       setError(String(e));
@@ -185,6 +196,20 @@ export default function App() {
     setSelectedScope(null);
     setCountdownPicker(null);
   }, [s?.mode, s?.user]);
+  useEffect(() => {
+    setDeleteConfirm(false);
+  }, [selected, s?.mode, s?.user]);
+  useEffect(() => {
+    if (
+      s &&
+      selected !== null &&
+      selectedScope === scopeKey(s) &&
+      !s.cases.some((item) => item.id === selected)
+    ) {
+      setSelected(null);
+      setMessage("案件已被刪除，已從桌面移除並停止提醒。");
+    }
+  }, [s?.cases, selected, selectedScope]);
   const paste = async () => {
     setError("");
     try {
@@ -228,7 +253,7 @@ export default function App() {
       .filter(
         (c) =>
           c.priority !== "high" &&
-          (today(c, now) || chosenCountdowns.has(c.id)),
+          (s.mode === "live" || today(c, now) || chosenCountdowns.has(c.id)),
       )
       .sort(
         (a, b) =>
@@ -291,6 +316,12 @@ export default function App() {
       <p className="identifier">
         {c.ticketNumber || c.paymentNumber || c.caseCode}
       </p>
+      {s.mode === "live" && (
+        <p className="owner">
+          負責人：{c.ownerName || "待確認"}
+          {c.ownerUserId === s.userId ? "（我）" : ""}
+        </p>
+      )}
       {caseClock(c)}
       {high && <p className="muted">截止時間 {fmt(c.deadlineAt)}</p>}
       {(!high || !c.deadlineAt) && (
@@ -385,7 +416,17 @@ export default function App() {
             <span className="dot amber" />
             {s.mode === "mock"
               ? "示範模式 · 資料僅存本機"
-              : "Floot 連線 · 個人案件"}
+              : s.user
+                ? "Floot 連線 · 團隊共用案件"
+                : "登入已失效 · 請重新登入"}
+            {native && (s.mode === "mock" || !s.user) && (
+              <button
+                className="mode-login"
+                onClick={() => setPage("settings")}
+              >
+                {s.mode === "mock" ? "登入並同步" : "重新登入"}
+              </button>
+            )}
             {!native && <b>瀏覽器預覽</b>}
           </div>
           {error && (
@@ -548,7 +589,7 @@ export default function App() {
                   已依實際後台 API
                   建立連接器。網站目前缺少獨立案件期限欄位，可勾選正式案件依既有提醒時間倒數；未設定時間的項目會提示補上時間。跨裝置通知去重仍待後台補強。
                 </p>
-                {s.mode === "mock" ? (
+                {s.mode === "mock" || !s.user ? (
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
@@ -596,6 +637,11 @@ export default function App() {
                     </button>
                   </>
                 )}
+                {s.realtimeError && (
+                  <p className="hint">
+                    {s.realtimeError}；定期同步持續運作，可按「立即同步」。
+                  </p>
+                )}
                 <div className="sync-detail">
                   <span>背景同步</span>
                   <b>
@@ -603,7 +649,9 @@ export default function App() {
                       ? "本機示範"
                       : s.syncError
                         ? "連線異常"
-                        : "每 45 秒"}
+                        : s.realtimeConnected
+                          ? "即時推送"
+                          : "定期同步（30 秒）"}
                   </b>
                   <span>最後成功同步</span>
                   <b>{fmt(s.lastSync)}</b>
@@ -615,7 +663,7 @@ export default function App() {
                   <ExternalLink size={14} />
                   開啟完整後台
                 </button>
-                <p className="version">Problem Case Desk Companion · v0.1.1</p>
+                <p className="version">Problem Case Desk Companion · v0.1.2</p>
               </section>
             ) : (
               <>
@@ -680,7 +728,9 @@ export default function App() {
                   <div className="section-heading">
                     <h2>
                       <Clock size={16} />
-                      待辦與自選倒數{" "}
+                      {s.mode === "live"
+                        ? "團隊待辦與自選倒數"
+                        : "待辦與自選倒數"}{" "}
                       <span className="number">{todos.length}</span>
                     </h2>
                     <button
@@ -751,7 +801,9 @@ export default function App() {
                 ? "示範資料 · 不會寫入正式後台"
                 : s.syncError
                   ? "同步異常"
-                  : "已連接 Floot"}
+                  : s.realtimeConnected
+                    ? "即時同步已連線"
+                    : "定期同步中（30 秒）"}
               {s.lastSync ? " · " + fmt(s.lastSync) : ""}
             </span>
             <button
@@ -1078,6 +1130,12 @@ export default function App() {
             {types[c.caseType || "other"]} · {c.fb || "未填姓名"}
           </h2>
           <p className="identifier">{c.ticketNumber || c.paymentNumber}</p>
+          {s.mode === "live" && (
+            <p className="owner">
+              負責人：{c.ownerName || "待確認"}
+              {c.ownerUserId === s.userId ? "（我）" : ""}
+            </p>
+          )}
           <p className="situation">{c.situation}</p>
           {caseClock(c)}
           <p className="muted">案件截止時間：{fmt(c.deadlineAt)}</p>
@@ -1189,6 +1247,51 @@ export default function App() {
             <ExternalLink size={14} />
             {s.mode === "mock" ? "開啟後台首頁" : "在完整後台開啟"}
           </button>
+          {canDeleteCase(s, c) ? (
+            deleteConfirm ? (
+              <div className="delete-confirm" role="alert">
+                <p>
+                  永久刪除「{c.ticketNumber || c.paymentNumber || c.caseCode}
+                  」及處理紀錄？
+                  {s.mode === "live"
+                    ? "後台與所有同事畫面也會移除，無法復原。"
+                    : "此操作只刪除本機示範資料。"}
+                </p>
+                <button
+                  className="danger full"
+                  disabled={busy}
+                  onClick={async () => {
+                    if (await run("delete", { id: c.id, version: c.version })) {
+                      setSelected(null);
+                      setDeleteConfirm(false);
+                    }
+                  }}
+                >
+                  確認永久刪除
+                </button>
+                <button
+                  className="outline full"
+                  disabled={busy}
+                  onClick={() => setDeleteConfirm(false)}
+                >
+                  取消刪除
+                </button>
+              </div>
+            ) : (
+              <button
+                className="outline full danger-text"
+                disabled={busy}
+                onClick={() => setDeleteConfirm(true)}
+              >
+                <Trash2 size={14} />
+                刪除案件
+              </button>
+            )
+          ) : (
+            <p className="hint">
+              只有負責人或管理員可以刪除；其他同事仍可更新案件狀態。
+            </p>
+          )}
         </Modal>
       )}
     </div>

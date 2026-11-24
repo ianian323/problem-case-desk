@@ -17,6 +17,8 @@ export const types = {
 };
 export type Case = {
   id: number;
+  ownerUserId?: number;
+  ownerName?: string;
   caseCode: string;
   ticketNumber: string;
   paymentNumber: string;
@@ -59,6 +61,10 @@ export type Snapshot = {
   settings: Settings;
   mode: string;
   user: string | null;
+  userId?: number | null;
+  realtimeConnected?: boolean;
+  realtimeError?: string | null;
+  role?: string | null;
   syncError: string | null;
   lastSync: string | null;
   notificationError: string | null;
@@ -214,4 +220,15 @@ export function parseLine(raw: string): Partial<Case> {
     "";
   c.situation = (fields["狀況"] || "").trim();
   return c;
+}
+
+/** The server remains authoritative; this only controls the delete affordance. */
+export function canDeleteCase(
+  s: Pick<Snapshot, "mode" | "userId" | "role">,
+  c: Case,
+) {
+  return (
+    s.mode === "mock" ||
+    (s.userId != null && (s.role === "admin" || c.ownerUserId === s.userId))
+  );
 }

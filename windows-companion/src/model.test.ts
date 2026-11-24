@@ -188,3 +188,23 @@ describe("自選倒數", () => {
     ).toBe("已逾期 10 分鐘");
   });
 });
+
+describe("team deletion permissions", () => {
+  it("allows only the owner/admin in live mode and preserves demo deletion", async () => {
+    const { canDeleteCase } = await import("./model");
+    const item = c({ ownerUserId: 7 });
+    expect(canDeleteCase({ mode: "live", userId: 7, role: "user" }, item)).toBe(
+      true,
+    );
+    expect(canDeleteCase({ mode: "live", userId: 8, role: "user" }, item)).toBe(
+      false,
+    );
+    expect(
+      canDeleteCase({ mode: "live", userId: 8, role: "admin" }, item),
+    ).toBe(true);
+    expect(
+      canDeleteCase({ mode: "live", userId: null, role: "admin" }, item),
+    ).toBe(false);
+    expect(canDeleteCase({ mode: "mock" }, item)).toBe(true);
+  });
+});

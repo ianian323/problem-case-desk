@@ -239,6 +239,7 @@ async fn perform(app: &tauri::AppHandle, op: &str, mut p: Value) -> Result<Value
         "expand" | "collapse" => {
             let expanded = op == "expand";
             e.disk.settings.expanded = expanded;
+            e.next_sync = e.next_sync.min(now() + e.sync_interval());
             publish(app, &e);
             dock(app, expanded, e.disk.settings.monitor)?;
             e.save()?;
@@ -280,6 +281,10 @@ async fn perform(app: &tauri::AppHandle, op: &str, mut p: Value) -> Result<Value
             forget();
             e.cookie = None;
             e.user = None;
+            e.user_id = None;
+            e.role = None;
+            e.realtime_connected = false;
+            e.realtime_error = None;
             e.mode = "mock".into();
             e.cases = e.disk.mock_cases.clone();
             e.last_sync = None;
@@ -294,6 +299,13 @@ async fn perform(app: &tauri::AppHandle, op: &str, mut p: Value) -> Result<Value
                 p["id"].as_i64().ok_or("缺少案件 ID")?,
                 p["version"].as_i64().ok_or("缺少版本")?,
                 p["changes"].clone(),
+            )
+            .await?;
+        }
+        "delete" => {
+            e.delete(
+                p["id"].as_i64().ok_or("缺少案件 ID")?,
+                p["version"].as_i64().ok_or("缺少版本")?,
             )
             .await?;
         }
@@ -508,6 +520,11 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+            let realtime_app = app.handle().clone();
+            let realtime_engine = app.state::<Shared>().0.clone();
+            tauri::async_runtime::spawn(crate::realtime::run(realtime_engine, move |e| {
+                publish(&realtime_app, e)
+            }));
             let a = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let shared = a.state::<Shared>();
@@ -515,7 +532,7 @@ pub fn run() {
                     let mut e = shared.0.lock().await;
                     if e.mode == "live" {
                         match e.request("auth/session", None).await {
-                            Ok(v) => e.user = v["user"]["email"].as_str().map(str::to_string),
+                            Ok(v) => e.accept_user(&v["user"]),
                             Err(err) => e.sync_error = Some(err),
                         }
                     }
@@ -527,7 +544,7 @@ pub fn run() {
                     let mut e = shared.0.lock().await;
                     if now() >= e.next_sync {
                         let _ = e.sync().await;
-                        e.next_sync = e.next_sync.max(now() + 45000);
+                        e.next_sync = e.next_sync.max(now() + e.sync_interval());
                         publish(&a, &e);
                     }
                     if e.mode == "live" && e.user.is_none() {

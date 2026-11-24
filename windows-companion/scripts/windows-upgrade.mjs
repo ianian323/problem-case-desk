@@ -73,7 +73,7 @@ try {
       ),
     );
     console.log(
-      "v0.1.0 mock case and preferences saved by the previous installed application.",
+      "v0.1.1 mock case and preferences saved by the previous installed application.",
     );
   } else {
     const expected = JSON.parse(
@@ -110,7 +110,7 @@ try {
       ),
     );
     console.log(
-      "v0.1.0 -> v0.1.1 in-place upgrade preserved case/history/preferences and migrated countdown settings.",
+      "v0.1.1 -> v0.1.2 in-place upgrade preserved case/history/preferences and migrated countdown settings.",
     );
   }
 } finally {

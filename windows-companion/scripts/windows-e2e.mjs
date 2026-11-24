@@ -241,6 +241,36 @@ try {
     state.cases.find((x) => x.id === c.id).reminderEnabled === false,
     "complete stops reminders",
   );
+  await call("sample");
+  state = await call("snapshot");
+  const deletion = state.cases.at(-1);
+  const deletionCard = page
+    .locator("article.case")
+    .filter({ hasText: deletion.paymentNumber });
+  await deletionCard.getByRole("button", { name: "開啟案件" }).click();
+  let deletionDialog = page.getByRole("dialog");
+  await deletionDialog
+    .getByRole("button", { name: "刪除案件", exact: true })
+    .click();
+  await deletionDialog
+    .getByRole("button", { name: "取消刪除", exact: true })
+    .click();
+  assert(
+    (await call("snapshot")).cases.some((item) => item.id === deletion.id),
+    "cancel deletion preserves the case",
+  );
+  await deletionDialog
+    .getByRole("button", { name: "刪除案件", exact: true })
+    .click();
+  await page.screenshot({ path: "native-delete-confirm.png" });
+  await deletionDialog
+    .getByRole("button", { name: "確認永久刪除", exact: true })
+    .click();
+  await deletionDialog.waitFor({ state: "hidden" });
+  assert(
+    !(await call("snapshot")).cases.some((item) => item.id === deletion.id),
+    "confirmed native deletion removes persisted demo case",
+  );
   state = await call("snapshot");
   await call("settings", { ...state.settings, autostart: true });
   assert(

@@ -753,3 +753,36 @@ dialog form > .primary {
   color: var(--muted);
   line-height: 1.7;
 }
+
+.owner {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 6px 0;
+}
+.mode-login {
+  margin-left: auto;
+  color: var(--blue);
+  text-decoration: underline;
+  font-size: 12px;
+}
+.delete-confirm {
+  border: 1px solid #dc394d;
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 12px;
+}
+.delete-confirm p {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.danger {
+  background: #b6273b;
+  color: white;
+  border: 1px solid #b6273b;
+  border-radius: 6px;
+  padding: 10px;
+}
+.danger-text {
+  color: #b6273b;
+  margin-top: 10px;
+}

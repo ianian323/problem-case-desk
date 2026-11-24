@@ -119,6 +119,16 @@ export async function act(op: string, payload: any = null): Promise<any> {
       },
     });
   }
+  if (op === "delete") {
+    const c = mock.cases.find((item) => item.id === payload.id);
+    if (!c) throw Error("案件不存在");
+    if (c.version !== payload.version)
+      throw Error("案件已更新，請重新整理後確認再刪除");
+    mock = {
+      ...mock,
+      cases: mock.cases.filter((item) => item.id !== payload.id),
+    };
+  }
   if (op === "settings") mock = { ...mock, settings: payload };
   if (op === "pause")
     mock = {
