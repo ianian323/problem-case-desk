@@ -14,7 +14,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: desktop-v0.1.2-preview.1
-      SOURCE_SHA: f29fdea1b0703cfeb1cea59a0591d95e832dfe0c
+      SOURCE_SHA: 3fca9709ab5771462a50eb0c27574fc8adf60f98
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,7 +42,9 @@ jobs:
         shell: bash
         run: |
           cat > release-notes.md <<'NOTES'
-          同步修正候選版，正式後台的四個檔案修正尚待使用者核准發布。Windows 安裝檔、完整來源、測試結果與校驗碼已備妥；此 release 保持草稿，尚未作為正式更新推出。
+          v0.1.2 同步修正預覽版。已取得使用者核准，正式後台四個修正於 2026-11-25 02:37（台灣時間）上線。安裝新版後可使用雙向狀態、雙向刪除及即時更新。
+
+          舊版使用者先從系統匣「結束程式」，再執行 ProblemCaseDeskCompanion-0.1.2-windows-x64-setup.exe 並安裝到原位置，保留案件、紀錄與設定。安裝後確認設定底部為 v0.1.2，並登入正式帳號。
 
           v0.1.2 接上案件刪除、團隊負責人、既有 Floot Realtime、衝突刷新與失效後重新登入。資料以後台完整清單取代；後台刪除的案件不再留在桌面。刪除需二次確認，伺服器驗證負責人／管理員權限與版本。WSS 使用系統信任憑證並沿用 HTTP Proxy，Cookie 不會送往即時服務。
 
@@ -58,6 +60,7 @@ jobs:
           原始 Artifact：https://github.com/ianian323/problem-case-desk/actions/runs/45368076161/artifacts/14907229620
           審查 PR：https://github.com/ianian323/problem-case-desk/pull/1
           已驗證功能版本：43791c70cf934f39276c14b967e739fe101b1e32；另含最終文件。
+          正式後台版本：17955454501181223ea7f-5d3f-4ea3-8b08-4b40442a60c1；來源 digest：3b98f05d55d2a59f2ffba4a83171b23b4b78f5b4e2763cb9d02a2c77eee66649。線上首頁及案件 API 的版本標頭、no-store 與來源一致性均已核對。
           NOTES
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             if [ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != true ]; then
@@ -66,5 +69,5 @@ jobs:
             fi
             gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" release-assets/* --clobber
           else
-            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --prerelease --title '問題件懸浮提醒助手 v0.1.2｜同步修正候選版' --notes-file release-notes.md release-assets/*
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --prerelease --title '問題件懸浮提醒助手 v0.1.2｜同步修正預覽版' --notes-file release-notes.md release-assets/*
           fi
