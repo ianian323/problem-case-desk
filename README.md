@@ -5,7 +5,13 @@
 
 > 全部為虛構示範資料。沒有連接 Ragic、KDocs、千易 ERP、正式 LINE 或任何金流；不會入帳、不會退款、不會寫回任何公司系統。
 
-- 線上版（Floot，需登入，每個帳號只看得到自己的案件）：<https://problem-case-desk.floot.app>
+- 線上版（Floot，需登入）：<https://problem-case-desk.floot.app>
+  - 案件全隊共用：所有同事都看得到、也都能修改任何案件，避免同一件被重複處理
+  - 每件案件有負責人，可「我來接手」或改派；提醒只發給負責人
+  - 歷程會記錄每次是誰操作；兩人同時修改時，後存的人會被要求重新載入，不會互相覆蓋
+  - 貼上 LINE 訊息時會跨同事檢查重複，並顯示「○○ 正在處理」
+  - 只有負責人或管理員可以永久刪除案件；同事一修改，所有開著的畫面會即時更新
+  - 這個共用模式是線上版限定；本機 DEMO（下方）仍是單人、存在瀏覽器裡
 - GitHub 儲存庫（私人）：<https://github.com/ianian323/problem-case-desk>
 - 取得程式碼：`git clone https://github.com/ianian323/problem-case-desk.git`
 - 桌面 APP 串接規格：[docs/API.md](docs/API.md)
