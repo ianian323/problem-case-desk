@@ -166,6 +166,7 @@ impl Engine {
             self.role = None;
             self.cases.clear();
             self.realtime_connected = false;
+            self.next_sync = 0;
             self.sync_error = Some("登入已失效，請重新登入；已停止正式案件提醒".into());
         }
         let cookie = res

@@ -27,7 +27,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: windows-companion/src-tauri -> target
-          cache-on-failure: true
+          cache-on-failure: false
       - run: npm ci
       - run: npm test
       - run: npm run build

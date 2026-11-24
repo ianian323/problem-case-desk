@@ -154,6 +154,7 @@ pub async fn run(engine: Arc<Mutex<Engine>>, changed: impl Fn(&Engine) + Send + 
             let scope = e.scope();
             let creds = e.request("_realtime/token", Some(json!({}))).await;
             let url = creds.and_then(|c| token_url(&c));
+            changed(&e); // Token requests can invalidate the login; publish that transition too.
             (scope, e.cookie.clone(), url)
         };
         let result = match url {
