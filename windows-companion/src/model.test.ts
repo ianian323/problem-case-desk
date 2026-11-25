@@ -208,3 +208,36 @@ describe("team deletion permissions", () => {
     expect(canDeleteCase({ mode: "mock" }, item)).toBe(true);
   });
 });
+
+describe("v0.1.3 views and visual reminders", () => {
+  it("filters personal work without modifying the team dataset", async () => {
+    const { viewCases } = await import("./model");
+    const items = [c({ ownerUserId: 7 }), c({ id: 2, ownerUserId: 8 })];
+    const s = {
+      mode: "live",
+      userId: 7,
+      cases: items,
+      settings: { caseView: "personal" },
+    } as Snapshot;
+    expect(viewCases(s).map((c) => c.id)).toEqual([1]);
+    expect(
+      viewCases({ ...s, settings: { ...s.settings, caseView: "team" } }),
+    ).toEqual(items);
+    expect(items).toHaveLength(2);
+  });
+  it("flashes only within the selected threshold and stops on completion/pause", async () => {
+    const { dueSoon } = await import("./model");
+    const settings = {
+      flashEnabled: true,
+      flashMinutes: 10,
+      paused: false,
+    } as Snapshot["settings"];
+    const item = c({ deadlineAt: new Date(600001).toISOString() });
+    expect(dueSoon(item, settings, 0)).toBe(false);
+    expect(dueSoon(item, settings, 1)).toBe(true);
+    expect(dueSoon(item, settings, 600001)).toBe(false);
+    expect(dueSoon({ ...item, status: "completed" }, settings, 1)).toBe(false);
+    expect(dueSoon(item, { ...settings, paused: true }, 1)).toBe(false);
+    expect(dueSoon(item, { ...settings, flashEnabled: false }, 1)).toBe(false);
+  });
+});

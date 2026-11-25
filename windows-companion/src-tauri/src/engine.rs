@@ -16,6 +16,10 @@ pub struct Settings {
     pub min_gap_seconds: i64,
     pub monitor: usize,
     pub expanded: bool,
+    pub window_position: Option<(i32, i32)>,
+    pub case_view: String,
+    pub flash_enabled: bool,
+    pub flash_minutes: i64,
     pub countdown_cases: HashMap<String, Vec<i64>>,
 }
 impl Default for Settings {
@@ -31,6 +35,10 @@ impl Default for Settings {
             min_gap_seconds: 10,
             monitor: 0,
             expanded: true,
+            window_position: None,
+            case_view: "team".into(),
+            flash_enabled: true,
+            flash_minutes: 10,
             countdown_cases: HashMap::new(),
         }
     }

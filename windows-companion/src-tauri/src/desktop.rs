@@ -40,11 +40,26 @@ fn open_web(id: Option<i64>) -> Result<(), String> {
         .unwrap_or(ORIGIN.into());
     open::that(url).map_err(|_| "無法開啟瀏覽器".into())
 }
-fn dock(app: &tauri::AppHandle, expanded: bool, monitor_index: usize) -> Result<(), String> {
+fn dock(
+    app: &tauri::AppHandle,
+    expanded: bool,
+    monitor_index: usize,
+    position: Option<(i32, i32)>,
+) -> Result<(), String> {
     let w = app.get_webview_window("main").ok_or("找不到視窗")?;
     let monitors = w.available_monitors().map_err(|_| "無法讀取螢幕")?;
+    let chosen = position
+        .and_then(|(x, y)| {
+            monitors.iter().position(|m| {
+                x >= m.position().x
+                    && y >= m.position().y
+                    && x < m.position().x + m.size().width as i32
+                    && y < m.position().y + m.size().height as i32
+            })
+        })
+        .unwrap_or(monitor_index);
     let m = monitors
-        .get(monitor_index)
+        .get(chosen)
         .or_else(|| monitors.first())
         .ok_or("找不到螢幕")?;
     let scale = m.scale_factor();
@@ -98,6 +113,14 @@ fn dock(app: &tauri::AppHandle, expanded: bool, monitor_index: usize) -> Result<
     } else {
         top + (bottom - top - height as i32) / 2
     };
+    let (anchor_x, anchor_y) = position
+        .map(|(x, y)| {
+            (
+                x.clamp(left, (right - width as i32).max(left)),
+                y.clamp(top, (bottom - height as i32).max(top)),
+            )
+        })
+        .unwrap_or((right - width as i32, y));
     let old = w.outer_size().map_err(|_| "無法取得視窗大小")?;
     for i in 1..=10 {
         let t = i as f64 / 10.0;
@@ -105,7 +128,7 @@ fn dock(app: &tauri::AppHandle, expanded: bool, monitor_index: usize) -> Result<
         let wi = (old.width as f64 + (width as f64 - old.width as f64) * ease) as u32;
         w.set_size(tauri::PhysicalSize::new(wi, height))
             .map_err(|_| "無法調整視窗")?;
-        w.set_position(tauri::PhysicalPosition::new(right - wi as i32, y))
+        w.set_position(tauri::PhysicalPosition::new(anchor_x, anchor_y))
             .map_err(|_| "無法定位視窗")?;
         std::thread::sleep(std::time::Duration::from_millis(12));
     }
@@ -236,12 +259,23 @@ async fn perform(app: &tauri::AppHandle, op: &str, mut p: Value) -> Result<Value
     }
     match op {
         "snapshot" => {}
+        "drag" => {
+            app.get_webview_window("main")
+                .ok_or("找不到視窗")?
+                .start_dragging()
+                .map_err(|_| "無法拖曳視窗")?;
+        }
         "expand" | "collapse" => {
             let expanded = op == "expand";
             e.disk.settings.expanded = expanded;
             e.next_sync = e.next_sync.min(now() + e.sync_interval());
             publish(app, &e);
-            dock(app, expanded, e.disk.settings.monitor)?;
+            dock(
+                app,
+                expanded,
+                e.disk.settings.monitor,
+                e.disk.settings.window_position,
+            )?;
             e.save()?;
             if expanded {
                 let _ = e.sync().await;
@@ -333,7 +367,9 @@ async fn perform(app: &tauri::AppHandle, op: &str, mut p: Value) -> Result<Value
         }
         "settings" => {
             let s: Settings = serde_json::from_value(p).map_err(|_| "設定格式不符")?;
-            if s.urgent_minutes.len() > 6
+            if !(1..=1440).contains(&s.flash_minutes)
+                || !["team", "personal"].contains(&s.case_view.as_str())
+                || s.urgent_minutes.len() > 6
                 || s.urgent_minutes.iter().any(|m| *m < 0 || *m > 1440)
                 || s.min_gap_seconds < 5
                 || s.min_gap_seconds > 3600
@@ -360,7 +396,7 @@ async fn perform(app: &tauri::AppHandle, op: &str, mut p: Value) -> Result<Value
             e.disk.settings = s;
             e.save()?;
             if reposition {
-                dock(app, e.disk.settings.expanded, e.disk.settings.monitor)?;
+                dock(app, e.disk.settings.expanded, e.disk.settings.monitor, None)?;
             }
         }
         "test-notification" => {
@@ -384,7 +420,7 @@ async fn perform(app: &tauri::AppHandle, op: &str, mut p: Value) -> Result<Value
             let w = app.get_webview_window("main").ok_or("找不到視窗")?;
             let size = w.outer_size().map_err(|_| "無法讀取視窗")?;
             return Ok(
-                json!({"width":size.width,"height":size.height,"visible":w.is_visible().unwrap_or(false),"topmost":w.is_always_on_top().unwrap_or(false),"sentCount":e.disk.sent.len(),"autostart":app.autolaunch().is_enabled().unwrap_or(false),"notificationError":e.notification_error}),
+                json!({"position":w.outer_position().ok().map(|p|[p.x,p.y]),"width":size.width,"height":size.height,"visible":w.is_visible().unwrap_or(false),"topmost":w.is_always_on_top().unwrap_or(false),"sentCount":e.disk.sent.len(),"autostart":app.autolaunch().is_enabled().unwrap_or(false),"notificationError":e.notification_error}),
             );
         }
         "monitors" => {
@@ -461,7 +497,34 @@ pub fn run() {
             w.set_always_on_top(top)?;
             w.on_window_event({
                 let w = w.clone();
+                let handle = app.handle().clone();
+                let sequence = Arc::new(std::sync::atomic::AtomicU64::new(0));
                 move |ev| {
+                    if let tauri::WindowEvent::Moved(_) = ev {
+                        use std::sync::atomic::Ordering;
+                        let serial = sequence.fetch_add(1, Ordering::SeqCst) + 1;
+                        let sequence = sequence.clone();
+                        let app = handle.clone();
+                        let window = w.clone();
+                        tauri::async_runtime::spawn(async move {
+                            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                            if sequence.load(Ordering::SeqCst) != serial {
+                                return;
+                            }
+                            if let Ok(p) = window.outer_position() {
+                                let shared = app.state::<Shared>();
+                                let mut e = shared.0.lock().await;
+                                if sequence.load(Ordering::SeqCst) != serial {
+                                    return;
+                                }
+                                e.disk.settings.window_position = Some((p.x, p.y));
+                                if let Err(error) = e.save() {
+                                    let _ = app.emit("action-error", error);
+                                }
+                                publish(&app, &e);
+                            }
+                        });
+                    }
                     if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
                         api.prevent_close();
                         let _ = w.hide();
@@ -536,7 +599,12 @@ pub fn run() {
                             Err(err) => e.sync_error = Some(err),
                         }
                     }
-                    let _ = dock(&a, e.disk.settings.expanded, e.disk.settings.monitor);
+                    let _ = dock(
+                        &a,
+                        e.disk.settings.expanded,
+                        e.disk.settings.monitor,
+                        e.disk.settings.window_position,
+                    );
                     publish(&a, &e);
                 }
                 loop {

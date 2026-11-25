@@ -65,15 +65,14 @@ try {
       JSON.stringify(
         {
           case: state.cases.find((c) => c.ticketNumber === "UPGRADE-TEST"),
-          theme: state.settings.theme,
-          topmost: state.settings.topmost,
+          settings: state.settings,
         },
         null,
         2,
       ),
     );
     console.log(
-      "v0.1.1 mock case and preferences saved by the previous installed application.",
+      "v0.1.2 mock case and preferences saved by the previous installed application.",
     );
   } else {
     const expected = JSON.parse(
@@ -82,18 +81,15 @@ try {
     const actual = state.cases.find((c) => c.id === expected.case.id);
     if (JSON.stringify(actual) !== JSON.stringify(expected.case))
       throw Error("Upgrade changed or lost original case data");
+    for (const [key, value] of Object.entries(expected.settings)) {
+      if (JSON.stringify(state.settings[key]) !== JSON.stringify(value))
+        throw Error("Upgrade changed existing preference: " + key);
+    }
     if (
-      state.settings.theme !== expected.theme ||
-      state.settings.topmost !== expected.topmost
+      state.settings.flashMinutes !== 10 ||
+      state.settings.caseView !== "team"
     )
-      throw Error("Upgrade lost existing preferences");
-    if (
-      !state.settings.countdownCases ||
-      Object.keys(state.settings.countdownCases).length !== 0
-    )
-      throw Error(
-        "Old settings did not migrate to manual countdown preferences",
-      );
+      throw Error("New preferences failed to migrate");
     fs.writeFileSync(
       "upgrade-results.json",
       JSON.stringify(
@@ -110,7 +106,7 @@ try {
       ),
     );
     console.log(
-      "v0.1.1 -> v0.1.2 in-place upgrade preserved case/history/preferences and migrated countdown settings.",
+      "v0.1.2 -> v0.1.3 in-place upgrade preserved case/history/preferences and migrated countdown settings.",
     );
   }
 } finally {

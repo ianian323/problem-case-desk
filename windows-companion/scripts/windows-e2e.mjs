@@ -1,5 +1,6 @@
 import { chromium } from "playwright";
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 const checks = [];
 let browser;
 let lastConnectionError;
@@ -37,6 +38,48 @@ try {
     checks.push(name);
   };
   await page.getByText("今天，掌握每一件事。").waitFor();
+  const beforeDrag = await call("diagnostics");
+  const grip = await page
+    .getByRole("button", { name: "拖曳懸浮視窗" })
+    .boundingBox();
+  const scale = beforeDrag.width / (await page.evaluate(() => innerWidth));
+  execFileSync("powershell", [
+    "-NoProfile",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    "scripts/windows-drag.ps1",
+    "-X",
+    String(
+      Math.round(beforeDrag.position[0] + (grip.x + grip.width / 2) * scale),
+    ),
+    "-Y",
+    String(
+      Math.round(beforeDrag.position[1] + (grip.y + grip.height / 2) * scale),
+    ),
+  ]);
+  const moved = await call("diagnostics");
+  assert(
+    moved.position[0] < beforeDrag.position[0] - 30 &&
+      moved.position[1] > beforeDrag.position[1] + 20,
+    "native mouse drag moves floating window horizontally and vertically",
+  );
+  assert(
+    JSON.stringify((await call("snapshot")).settings.windowPosition) ===
+      JSON.stringify(moved.position),
+    "drag position is persisted",
+  );
+  const originalCases = JSON.stringify((await call("snapshot")).cases);
+  await page.getByRole("button", { name: "個人", exact: true }).click();
+  assert(
+    (await call("snapshot")).settings.caseView === "personal",
+    "personal tab is persisted",
+  );
+  await page.getByRole("button", { name: "團隊", exact: true }).click();
+  assert(
+    JSON.stringify((await call("snapshot")).cases) === originalCases,
+    "view changes preserve all case content",
+  );
   const start = await call("diagnostics");
   assert(start.width >= 380 && start.width <= 820, "native panel width");
   assert(start.visible, "native window visible");

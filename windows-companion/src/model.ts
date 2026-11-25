@@ -54,6 +54,10 @@ export type Settings = {
   minGapSeconds: number;
   monitor: number;
   expanded: boolean;
+  windowPosition?: [number, number] | null;
+  caseView?: "team" | "personal";
+  flashEnabled?: boolean;
+  flashMinutes?: number;
   countdownCases: Record<string, number[]>;
 };
 export type Snapshot = {
@@ -231,4 +235,17 @@ export function canDeleteCase(
     s.mode === "mock" ||
     (s.userId != null && (s.role === "admin" || c.ownerUserId === s.userId))
   );
+}
+
+export function viewCases(s: Snapshot) {
+  return s.settings.caseView === "personal" && s.mode === "live"
+    ? s.cases.filter((c) => s.userId != null && c.ownerUserId === s.userId)
+    : s.cases;
+}
+export function dueSoon(c: Case, settings: Settings, now: number) {
+  if (settings.paused || settings.flashEnabled === false) return false;
+  const target = countdownTarget(c);
+  if (!target) return false;
+  const remaining = Date.parse(target.at) - now;
+  return remaining > 0 && remaining <= (settings.flashMinutes ?? 10) * 60000;
 }

@@ -34,6 +34,8 @@ import {
   countdownTarget,
   countdownSelection,
   scopeKey,
+  viewCases,
+  dueSoon,
   canDeleteCase,
   blank,
   parseLine,
@@ -241,7 +243,12 @@ export default function App() {
     setError("");
     setCountdownPicker({ scope: scopeKey(s), ids: [...chosenCountdowns] });
   };
-  const open = s.cases.filter((c) => c.status !== "completed"),
+  const visible = viewCases(s);
+  const flashing = visible.filter((item) => dueSoon(item, s.settings, now));
+  const drag = () => {
+    if (native) act("drag").catch((e) => setError(String(e)));
+  };
+  const open = visible.filter((c) => c.status !== "completed"),
     urgent = open
       .filter((c) => c.priority === "high")
       .sort(
@@ -291,7 +298,10 @@ export default function App() {
   const card = (c: Case, high = false) => (
     <article
       className={
-        "case " + (high ? "urgent " : "") + (overdue(c, now) ? "overdue" : "")
+        "case " +
+        (high ? "urgent " : "") +
+        (overdue(c, now) ? "overdue" : "") +
+        (dueSoon(c, s.settings, now) ? " due-soon" : "")
       }
       key={c.id}
     >
@@ -300,6 +310,9 @@ export default function App() {
           {high ? "高緊急" : types[c.caseType || "other"]}
         </span>
         {overdue(c, now) && <span className="late">已逾期</span>}
+        {dueSoon(c, s.settings, now) && (
+          <span className="soon-label">即將到期</span>
+        )}
         <span className="status">{statuses[c.status]}</span>
       </div>
       <button
@@ -358,21 +371,46 @@ export default function App() {
       aria-busy={busy}
     >
       {!s.expanded ? (
-        <button
-          className={"edge " + (urgent.length ? "has-urgent" : "")}
-          aria-label={`展開問題件助手，${urgent.length} 件急件`}
-          onClick={() => run("expand")}
-        >
-          <Bell size={23} />
-          {urgent.length > 0 ? <b>{urgent.length}</b> : <span>待辦</span>}
-        </button>
+        <>
+          <button
+            className="float-grip"
+            aria-label="拖曳懸浮視窗"
+            title="按住可上下左右拖曳"
+            onPointerDown={(e) => {
+              if (e.button === 0) drag();
+            }}
+          >
+            ⠿
+          </button>
+          <button
+            className={"edge " + (flashing.length ? "due-soon" : "")}
+            aria-label={`展開問題件助手，${urgent.length} 件急件`}
+            onClick={() => run("expand")}
+          >
+            <Bell size={23} />
+            {flashing.length > 0 ? (
+              <b>{flashing.length}</b>
+            ) : urgent.length > 0 ? (
+              <b>{urgent.length}</b>
+            ) : (
+              <span>待辦</span>
+            )}
+          </button>
+        </>
       ) : (
         <>
           <header className="titlebar">
             <div className="brand">
-              <span className="brand-icon">
+              <button
+                aria-label="拖曳懸浮視窗"
+                title="按住可上下左右拖曳"
+                onPointerDown={(e) => {
+                  if (e.button === 0) drag();
+                }}
+                className={"brand-icon " + (flashing.length ? "due-soon" : "")}
+              >
                 <Bell size={18} />
-              </span>
+              </button>
               <div>
                 <strong>問題件助手</strong>
                 <small>DESK COMPANION</small>
@@ -454,6 +492,22 @@ export default function App() {
               提醒已暫停 <button onClick={() => run("pause")}>恢復提醒</button>
             </div>
           )}
+          {page === "home" && (
+            <nav className="view-tabs" aria-label="案件檢視">
+              <button
+                aria-pressed={(s.settings.caseView ?? "team") === "team"}
+                onClick={() => setting({ caseView: "team" })}
+              >
+                團隊
+              </button>
+              <button
+                aria-pressed={s.settings.caseView === "personal"}
+                onClick={() => setting({ caseView: "personal" })}
+              >
+                個人
+              </button>
+            </nav>
+          )}
           <main>
             {page === "settings" ? (
               <section className="settings">
@@ -506,6 +560,36 @@ export default function App() {
                     <option value="dark">深色</option>
                   </select>
                 </label>
+                <h3>外觀閃爍提醒</h3>
+                <label className="toggle">
+                  快到期時閃爍
+                  <input
+                    type="checkbox"
+                    checked={s.settings.flashEnabled ?? true}
+                    onChange={(e) =>
+                      setting({ flashEnabled: e.target.checked })
+                    }
+                  />
+                </label>
+                <label>
+                  到期前幾分鐘開始閃爍
+                  <input
+                    type="number"
+                    min="1"
+                    max="1440"
+                    defaultValue={s.settings.flashMinutes ?? 10}
+                    onBlur={(e) => {
+                      const n = Number(e.target.value);
+                      if (Number.isInteger(n) && n >= 1 && n <= 1440)
+                        setting({ flashMinutes: n });
+                      else
+                        e.target.value = String(s.settings.flashMinutes ?? 10);
+                    }}
+                  />
+                </label>
+                <p className="hint">
+                  依目前頁面的案件期限（沒有期限則依啟用提醒）緩慢閃爍。完成、到期或暫停提醒後停止閃爍；逾期仍保留紅色提示。拖曳左上鈴鐺或收合視窗上方圓點，可自由移動並記住位置。
+                </p>
                 <h3>提醒通知</h3>
                 <button
                   className="outline full"
@@ -663,7 +747,7 @@ export default function App() {
                   <ExternalLink size={14} />
                   開啟完整後台
                 </button>
-                <p className="version">Problem Case Desk Companion · v0.1.2</p>
+                <p className="version">Problem Case Desk Companion · v0.1.3</p>
               </section>
             ) : (
               <>
@@ -895,9 +979,16 @@ export default function App() {
             className="primary full"
             disabled={busy}
             onClick={async () => {
-              const ids = countdownPicker.ids.filter((id) =>
-                open.some((item) => item.id === id),
-              );
+              const ids = [
+                ...new Set([
+                  ...countdownSelection(s).filter(
+                    (id) => !open.some((item) => item.id === id),
+                  ),
+                  ...countdownPicker.ids.filter((id) =>
+                    open.some((item) => item.id === id),
+                  ),
+                ]),
+              ];
               if (
                 await run("settings", {
                   ...s.settings,

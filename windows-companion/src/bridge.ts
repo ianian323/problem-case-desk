@@ -20,6 +20,10 @@ const initial: Snapshot = {
     minGapSeconds: 10,
     monitor: 0,
     expanded: true,
+    windowPosition: null,
+    caseView: "team",
+    flashEnabled: true,
+    flashMinutes: 10,
     countdownCases: {},
   },
 };
