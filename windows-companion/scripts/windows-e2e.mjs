@@ -43,21 +43,25 @@ try {
     .getByRole("button", { name: "拖曳懸浮視窗" })
     .boundingBox();
   const scale = beforeDrag.width / (await page.evaluate(() => innerWidth));
-  execFileSync("powershell", [
-    "-NoProfile",
-    "-ExecutionPolicy",
-    "Bypass",
-    "-File",
-    "scripts/windows-drag.ps1",
-    "-X",
-    String(
-      Math.round(beforeDrag.position[0] + (grip.x + grip.width / 2) * scale),
-    ),
-    "-Y",
-    String(
-      Math.round(beforeDrag.position[1] + (grip.y + grip.height / 2) * scale),
-    ),
-  ]);
+  execFileSync(
+    "powershell",
+    [
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      "scripts/windows-drag.ps1",
+      "-X",
+      String(
+        Math.round(beforeDrag.position[0] + (grip.x + grip.width / 2) * scale),
+      ),
+      "-Y",
+      String(
+        Math.round(beforeDrag.position[1] + (grip.y + grip.height / 2) * scale),
+      ),
+    ],
+    { windowsHide: true },
+  );
   const moved = await call("diagnostics");
   assert(
     moved.position[0] < beforeDrag.position[0] - 30 &&
@@ -157,6 +161,35 @@ try {
   });
   state = await call("snapshot");
   c = state.cases.find((item) => item.id === c.id);
+  await call("settings", {
+    ...state.settings,
+    flashMinutes: 30,
+    flashEnabled: true,
+  });
+  await page.locator("article.due-soon").waitFor();
+  assert(
+    (await page.locator("article.due-soon").count()) > 0,
+    "native case flashes inside custom threshold",
+  );
+  state = await call("snapshot");
+  await call("settings", { ...state.settings, flashMinutes: 5 });
+  await page.locator("article.due-soon").waitFor({ state: "hidden" });
+  assert(
+    (await page.locator("article.due-soon").count()) === 0,
+    "shorter threshold stops early flashing",
+  );
+  state = await call("snapshot");
+  await call("settings", { ...state.settings, flashMinutes: 30, paused: true });
+  assert(
+    (await page.locator("article.due-soon").count()) === 0,
+    "pause stops visual reminders",
+  );
+  state = await call("snapshot");
+  await call("settings", {
+    ...state.settings,
+    flashMinutes: 10,
+    paused: false,
+  });
   const deadline = c.deadlineAt;
   const normal = state.cases.find(
     (item) => item.ticketNumber === "NATIVE-LINE-TEST",
