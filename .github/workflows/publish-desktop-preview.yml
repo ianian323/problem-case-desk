@@ -13,8 +13,8 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: desktop-v0.1.2-preview.1
-      SOURCE_SHA: 3fca9709ab5771462a50eb0c27574fc8adf60f98
+      RELEASE_TAG: desktop-v0.1.3-preview.1
+      SOURCE_SHA: ff9c3ec15447c5c8cad4018f6b1a658343b1ca9c
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,45 +22,42 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: problem-case-companion-windows-x64
-          run-id: 45368076161
+          run-id: 45724771860
           github-token: ${{ github.token }}
           path: prebuilt
       - name: Prepare verified release files
         shell: bash
         run: |
           mkdir release-assets
-          cp prebuilt/src-tauri/target/release/bundle/nsis/*-setup.exe release-assets/ProblemCaseDeskCompanion-0.1.2-windows-x64-setup.exe
-          echo 'fa6bfd07d5c65480a5f1b5dca52bb55a68e8ce1473bb2db9c112670026ba23c0  release-assets/ProblemCaseDeskCompanion-0.1.2-windows-x64-setup.exe' | sha256sum -c -
-          git archive --format=zip --prefix=ProblemCaseDeskCompanion-source/ --output=release-assets/ProblemCaseDeskCompanion-0.1.2-source.zip "$SOURCE_SHA" windows-companion .github/workflows/windows-companion.yml
+          cp prebuilt/src-tauri/target/release/bundle/nsis/*-setup.exe release-assets/ProblemCaseDeskCompanion-0.1.3-windows-x64-setup.exe
+          echo '460535ac20897d62cbeaff60b846a37169ae129b12ca7c8546e89c3e09160a6e  release-assets/ProblemCaseDeskCompanion-0.1.3-windows-x64-setup.exe' | sha256sum -c -
+          git archive --format=zip --prefix=ProblemCaseDeskCompanion-source/ --output=release-assets/ProblemCaseDeskCompanion-0.1.3-source.zip "$SOURCE_SHA" windows-companion .github/workflows/windows-companion.yml
           cp prebuilt/native-e2e-results.json prebuilt/upgrade-results.json prebuilt/native-panel.png prebuilt/native-countdown-picker.png prebuilt/native-countdown-todos.png prebuilt/native-delete-confirm.png release-assets/
           cp windows-companion/README.md release-assets/INSTALL-AND-BUILD.md
           cp windows-companion/docs/TEST-RESULTS.md release-assets/TEST-RESULTS.md
           cp windows-companion/docs/SYNC-FIX.md release-assets/SYNC-FIX.md
+          mkdir update-package
+          cp release-assets/ProblemCaseDeskCompanion-0.1.3-windows-x64-setup.exe update-package/
+          cp windows-companion/docs/UPDATE-0.1.3.txt update-package/更新說明.txt
+          (cd update-package && sha256sum *.exe > SHA256SUMS.txt && zip -q ../release-assets/ProblemCaseDeskCompanion-0.1.3-windows-x64-update.zip *)
           cd release-assets
-          sha256sum ProblemCaseDeskCompanion-0.1.2-windows-x64-setup.exe ProblemCaseDeskCompanion-0.1.2-source.zip > SHA256SUMS.txt
+          sha256sum ProblemCaseDeskCompanion-0.1.3-windows-x64-setup.exe ProblemCaseDeskCompanion-0.1.3-source.zip ProblemCaseDeskCompanion-0.1.3-windows-x64-update.zip > SHA256SUMS.txt
       - name: Create preview release and upload assets
         shell: bash
         run: |
           cat > release-notes.md <<'NOTES'
-          v0.1.2 同步修正預覽版。已取得使用者核准，正式後台四個修正於 2026-11-25 02:37（台灣時間）上線。安裝新版後可使用雙向狀態、雙向刪除及即時更新。
+          v0.1.3 新增：上下左右自由拖曳懸浮視窗並記住位置、團隊／個人頁面、到期前自訂分鐘數的緩慢閃爍提示。個人頁顯示分派給你的案件；切換頁面及閃爍設定不修改案件內容或提醒時間。
 
-          舊版使用者先從系統匣「結束程式」，再執行 ProblemCaseDeskCompanion-0.1.2-windows-x64-setup.exe 並安裝到原位置，保留案件、紀錄與設定。安裝後確認設定底部為 v0.1.2，並登入正式帳號。
+          ZIP 更新包僅包含與單獨下載完全相同的安裝程式、更新說明及校驗碼。先從系統匣結束舊版，再安裝到原位置。已實際從 v0.1.2 覆蓋升級並比對案件、歷程與全部原有設定值。沿用原應用程式識別碼、資料位置與 Windows Credential Manager。
 
-          v0.1.2 接上案件刪除、團隊負責人、既有 Floot Realtime、衝突刷新與失效後重新登入。資料以後台完整清單取代；後台刪除的案件不再留在桌面。刪除需二次確認，伺服器驗證負責人／管理員權限與版本。WSS 使用系統信任憑證並沿用 HTTP Proxy，Cookie 不會送往即時服務。
+          展開時按住左上鈴鐺、收合時按住上方圓點即可拖曳。設定中可開關閃爍，並輸入提前 1～1440 分鐘；預設 10 分鐘。依目前頁面的期限（無期限則依啟用提醒）判斷，完成、到期或暫停後停止閃爍；逾期保留紅色提示。降低動態效果時使用固定外框。
 
-          驗證：18 項 Vitest、26 項 Windows Rust（另 1 項需明確選用的暫存後台測試）、26 項安裝版原生操作、3 項 v0.1.1 → v0.1.2 資料保留、安裝／開始功能表啟動／解除安裝／autostart 清理通過。另有 8 項既有及 7 項新介面預覽檢查。
+          驗證結果見 TEST-RESULTS.md。Windows Server runner 的自動檢查不代表已完成所有 Windows 10/11 裝置、多螢幕 DPI、通知按鈕及重開機驗收。安裝檔未簽章，請核對來源與 SHA256SUMS.txt。
 
-          相同 Rust 引擎與 WSS 程式碼另在 Linux 測試程序連線至空資料庫 Floot 暫存分支，實測 PostgreSQL API 與真正 Realtime：9 項登入、雙向狀態、雙向刪除、即時通知、刪除版本衝突、失效登入與重新登入通過。測試只使用虛構帳號／案件，沒有改動正式案件；Windows 安裝版自動操作使用本機示範資料。使用者實際電腦及正式帳號仍需更新後確認。
+          本版沒有變更 Floot 後台、案件欄位或同步 API；保留既有雙向同步、複選倒數、系統匣及 LINE 貼上。
 
-          Windows runner 為 Server 2025。Windows 10/11 真實裝置、多螢幕 DPI、通知按鈕及真正重開機仍需人工驗收。安裝檔未簽章；請核對 SHA256SUMS.txt 與來源。
-
-          保留既有複選倒數、系統匣、收合面板、背景提醒與 LINE 公版。獨立案件期限與跨裝置通知原子去重仍待後端補強。
-
-          成功建置：https://github.com/ianian323/problem-case-desk/actions/runs/45368076161
-          原始 Artifact：https://github.com/ianian323/problem-case-desk/actions/runs/45368076161/artifacts/14907229620
-          審查 PR：https://github.com/ianian323/problem-case-desk/pull/1
-          已驗證功能版本：43791c70cf934f39276c14b967e739fe101b1e32；另含最終文件。
-          正式後台版本：17955454501181223ea7f-5d3f-4ea3-8b08-4b40442a60c1；來源 digest：3b98f05d55d2a59f2ffba4a83171b23b4b78f5b4e2763cb9d02a2c77eee66649。線上首頁及案件 API 的版本標頭、no-store 與來源一致性均已核對。
+          Windows 建置：https://github.com/ianian323/problem-case-desk/actions/runs/45724771860
+          原始 Artifact：https://github.com/ianian323/problem-case-desk/actions/runs/45724771860/artifacts/15073808316
           NOTES
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             if [ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != true ]; then
@@ -69,5 +66,5 @@ jobs:
             fi
             gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" release-assets/* --clobber
           else
-            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --prerelease --title '問題件懸浮提醒助手 v0.1.2｜同步修正預覽版' --notes-file release-notes.md release-assets/*
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --prerelease --title '問題件懸浮提醒助手 v0.1.3｜自由懸浮與到期閃爍' --notes-file release-notes.md release-assets/*
           fi
