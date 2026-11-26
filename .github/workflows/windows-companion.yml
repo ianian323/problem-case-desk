@@ -1,0 +1,152 @@
+name: Windows companion installer
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/windows-companion']
+    paths: ['windows-companion/**', '.github/workflows/windows-companion.yml']
+concurrency:
+  group: windows-companion-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: windows-companion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: windows-companion/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows-companion/src-tauri -> target
+          cache-on-failure: false
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: npm run tauri -- build --bundles nsis
+      - name: Verify installer and portable executable exist
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          if (!$installer) { throw 'NSIS installer missing' }
+          Get-FileHash $installer.FullName -Algorithm SHA256 | Format-List
+          if (!(Test-Path src-tauri/target/release/problem-case-companion.exe)) { throw 'Application missing' }
+      - name: Upgrade previous installation and preserve user data
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $previousDir = Join-Path $env:RUNNER_TEMP 'previous-desktop'
+          gh release download desktop-v0.1.2-preview.1 --repo $env:GITHUB_REPOSITORY --pattern '*windows-x64-setup.exe' --dir $previousDir
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot download previous release for upgrade check' }
+          $oldInstaller = (Get-ChildItem $previousDir/*-setup.exe | Select-Object -First 1).FullName
+          $newInstaller = (Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName
+          $destination = Join-Path $env:RUNNER_TEMP 'pcd-upgrade'
+          $exe = Join-Path $destination 'problem-case-companion.exe'
+          $process = $null
+          $env:PCD_TEST_WEBVIEW_PORT = '9222'
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          try {
+            $setup = Start-Process $oldInstaller -ArgumentList '/S', "/D=$destination" -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw 'Previous version installation failed' }
+            $oldHash = (Get-FileHash $exe).Hash
+            $process = Start-Process $exe -PassThru
+            Start-Sleep -Seconds 5
+            $env:UPGRADE_PHASE = 'seed'
+            node scripts/windows-upgrade.mjs
+            if ($LASTEXITCODE -ne 0) { throw 'Previous version data preparation failed' }
+            Stop-Process -Id $process.Id
+            $process.WaitForExit()
+            $setup = Start-Process $newInstaller -ArgumentList '/S', "/D=$destination" -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw 'In-place upgrade installer failed' }
+            # Tauri embeds NSS in the NSIS payload and restores UNK in the portable binary.
+            # Those files intentionally have different hashes; verify the installed version.
+            if ((Get-FileHash $exe).Hash -eq $oldHash) { throw 'Upgrade kept the previous binary' }
+            $installedVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion
+            if ($installedVersion -ne '0.1.3') { throw "Unexpected installed version: $installedVersion" }
+            Write-Output "In-place installer replaced v0.1.2 with $installedVersion."
+            $process = Start-Process $exe -PassThru
+            Start-Sleep -Seconds 5
+            $env:UPGRADE_PHASE = 'verify'
+            node scripts/windows-upgrade.mjs
+            if ($LASTEXITCODE -ne 0) { throw 'Upgrade data preservation failed' }
+          } finally {
+            if ($process -and !$process.HasExited) { Stop-Process -Id $process.Id; $process.WaitForExit() }
+            $uninstaller = Get-ChildItem $destination/*uninstall*.exe | Select-Object -First 1
+            if ($uninstaller) { Start-Process $uninstaller.FullName -ArgumentList '/S' -Wait }
+          }
+      - name: Smoke install, launch, uninstall
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName
+          $destination = Join-Path $env:RUNNER_TEMP 'pcd-installed'
+          $setup = Start-Process $installer -ArgumentList '/S', "/D=$destination" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Install failed: $($setup.ExitCode)" }
+          $exe = Join-Path $destination 'problem-case-companion.exe'
+          if (!(Test-Path $exe)) { throw 'Installed executable missing' }
+          $env:PCD_TEST_WEBVIEW_PORT = '9222'
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          $process = $null
+          $nativeExit = 1
+          try {
+            $process = Start-Process $exe -PassThru
+            Start-Sleep -Seconds 10
+            if ($process.HasExited) { throw "Application exited: $($process.ExitCode)" }
+            $programRoots = @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('CommonPrograms'))
+            $shell = New-Object -ComObject WScript.Shell
+            $shortcutInfo = @(Get-ChildItem $programRoots -Recurse -Filter '*.lnk' | ForEach-Object { [PSCustomObject]@{Path=$_.FullName; Target=$shell.CreateShortcut($_.FullName).TargetPath} })
+            $shortcutInfo | Where-Object { $_.Path -like '*問題件*' -or $_.Target -like '*problem-case*' } | Format-List
+            $shortcutPath = (Get-ChildItem $programRoots -Recurse -Filter '問題件懸浮提醒助手.lnk' | Select-Object -First 1).FullName
+            $shortcutOk = $false
+            Set-Clipboard -Value "【問題件協助】`n工單號碼：NATIVE-LINE-TEST`nFB：原生測試`n付款編號：NATIVE-PAY-TEST`n案件類型：貨況`n緊急程度：中`n狀況：虛構剪貼簿驗證案件"
+            node scripts/windows-e2e.mjs
+            $nativeExit = $LASTEXITCODE
+          } finally {
+            if ($process -and !$process.HasExited) { Stop-Process -Id $process.Id }
+            if ($shortcutPath) {
+              try {
+                Start-Process -FilePath $shortcutPath
+                Start-Sleep -Seconds 5
+                $shortcutProcess = Get-Process 'problem-case-companion' -ErrorAction SilentlyContinue | Select-Object -First 1
+                if (!$shortcutProcess) { throw 'Start menu shortcut did not launch application' }
+                $shortcutOk = $true
+                Stop-Process -Id $shortcutProcess.Id
+                $shortcutProcess.WaitForExit()
+                Write-Output 'Start menu shortcut launched the installed application.'
+              } catch { Write-Output "Shortcut launch failed: $($_.Exception.Message)" }
+            }
+            $uninstaller = Get-ChildItem $destination/*uninstall*.exe | Select-Object -First 1
+            if (!$uninstaller) { throw 'Uninstaller missing' }
+            Start-Process $uninstaller.FullName -ArgumentList '/S' -Wait
+            if (Test-Path $exe) { throw 'Uninstall left application behind' }
+            $runKey = Get-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue
+            if ($runKey -and $runKey.GetValue('問題件懸浮提醒助手')) { throw 'Uninstall left autostart registration behind' }
+            Write-Output 'Uninstall and autostart cleanup verified.'
+          }
+          if (!$shortcutOk) { throw 'Start menu shortcut did not launch application; see shortcut diagnostics.' }
+          if ($nativeExit -ne 0) { throw 'Native E2E checks failed; see result JSON.' }
+          Write-Output 'Install, start menu shortcut, launch and native checks verified.'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: problem-case-companion-windows-x64
+          path: |
+            windows-companion/src-tauri/target/release/bundle/nsis/*-setup.exe
+            windows-companion/src-tauri/target/release/problem-case-companion.exe
+            windows-companion/native-e2e-results.json
+            windows-companion/upgrade-results.json
+            windows-companion/native-delete-confirm.png
+            windows-companion/native-panel.png
+            windows-companion/native-countdown-picker.png
+            windows-companion/native-countdown-todos.png
+          if-no-files-found: error
+          retention-days: 30
