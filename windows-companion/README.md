@@ -1,10 +1,10 @@
-# 問題件懸浮提醒助手 v0.1.2（同步修正預覽版）
+# 問題件懸浮提醒助手 v0.1.3
 
 Tauri 2 / React / TypeScript / Rust 的 Windows 桌面應用程式。用途是急件倒數、今日待辦、Windows 背景通知與快速貼上；完整案件管理仍使用 <https://problem-case-desk.floot.app>。
 
 ## 下載與安裝
 
-[下載 Windows x64 v0.1.2 安裝檔](https://github.com/ianian323/problem-case-desk/releases/download/desktop-v0.1.2-preview.1/ProblemCaseDeskCompanion-0.1.2-windows-x64-setup.exe)，或開啟 [v0.1.2 發行頁](https://github.com/ianian323/problem-case-desk/releases/tag/desktop-v0.1.2-preview.1) 取得完整來源、校驗碼與測試結果。私人專案需要有權限的 GitHub 帳號。同步修正與真實後端測試見 [docs/SYNC-FIX.md](docs/SYNC-FIX.md)。正式後台修正已於 2026-11-25 02:37（台灣時間）發布，Windows 安裝版已通過 [Actions #45368076161](https://github.com/ianian323/problem-case-desk/actions/runs/45368076161)。
+[下載 Windows x64 v0.1.3 安裝檔](https://github.com/ianian323/problem-case-desk/releases/download/desktop-v0.1.3-preview.1/ProblemCaseDeskCompanion-0.1.3-windows-x64-setup.exe)，或開啟 [v0.1.3 發行頁](https://github.com/ianian323/problem-case-desk/releases/tag/desktop-v0.1.3-preview.1) 取得完整來源、校驗碼與測試結果。私人專案需要有權限的 GitHub 帳號。同步修正與真實後端測試見 [docs/SYNC-FIX.md](docs/SYNC-FIX.md)。正式後台修正已於 2026-11-25 02:37（台灣時間）發布，Windows 安裝版已通過 [Actions #45368076161](https://github.com/ianian323/problem-case-desk/actions/runs/45368076161)。
 
 在 GitHub 分支 `codex/windows-companion` 的「Windows companion installer」成功執行紀錄，下載 `problem-case-companion-windows-x64` Artifact，解壓後執行 `*-setup.exe`。這是 NSIS 每位使用者安裝，不強制要求系統管理員權限。安裝位置可自行選擇，開始功能表會建立捷徑；可從 Windows「已安裝的應用程式」或安裝目錄的解除安裝程式移除。
 
@@ -12,9 +12,18 @@ Tauri 2 / React / TypeScript / Rust 的 Windows 桌面應用程式。用途是�
 
 **安裝檔未簽章，可能出現 SmartScreen 提示。請核對來源與 SHA-256；無法確認時交由公司 IT 審核，不需關閉 Windows 安全防護。**
 
+## v0.1.3 新功能與更新包
+
+[下載 ZIP 更新包](https://github.com/ianian323/problem-case-desk/releases/download/desktop-v0.1.3-preview.1/ProblemCaseDeskCompanion-0.1.3-windows-x64-update.zip)。ZIP 包含相同的安裝程式、更新說明與校驗碼；不包含個人案件資料。
+
+- 按住展開視窗左上鈴鐺，或收合視窗上方圓點，可自由上下左右拖曳並保存位置；重新展開或螢幕配置改變時會調整到可見工作區。
+- 頂部「團隊／個人」切換；個人頁只列分派給目前帳號的案件。切換只改變顯示範圍，保留全部案件及其他頁面的倒數選擇。
+- 設定中的「外觀閃爍提醒」可開關並輸入到期前 1～1440 分鐘（預設 10 分鐘）。依目前頁面的期限、無期限則依啟用提醒判斷；完成、到期或暫停後停止閃爍，逾期仍保留紅色提示。降低動態效果時改用固定外框。
+- 本版不修改後台網站、案件欄位或同步 API。升級已比對原案件／歷程與全部原有設定值。
+
 ## 覆蓋安裝
 
-v0.1.2 直接整合在同一個應用程式。先從系統匣「結束程式」，再執行新版安裝檔並使用原安裝位置。應用程式識別碼、案件／設定檔位置及安全憑證儲存方式沿用原版，不需另裝附加工具。Windows 自動測試先前已實際從 v0.1.0 覆蓋升級到 v0.1.1；本版也已實際從 v0.1.1 覆蓋升級到 v0.1.2，確認案件、處理紀錄及原偏好完整保留。
+v0.1.3 直接整合在同一個應用程式。先從系統匣「結束程式」，再執行新版安裝檔並使用原安裝位置。應用程式識別碼、案件／設定檔位置及安全憑證儲存方式沿用原版，不需另裝附加工具。Windows 自動測試先前已實際從 v0.1.0 覆蓋升級到 v0.1.1；本版已實際從 v0.1.2 覆蓋升級到 v0.1.3，確認案件、處理紀錄及原偏好完整保留。
 
 ## 開始使用
 
